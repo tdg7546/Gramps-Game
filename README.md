@@ -9,7 +9,7 @@ A phone game for people with Parkinson's. The phone's front camera watches your 
 ### Reach
 Orange circles appear one at a time. Reach for each one with either hand before it fades away.
 
-- **The levels never end.** Level 1 has 6 reaches, and each level adds 2 more, up to 20 per level.
+- **The levels never end.** Level 1 has 6 reaches, and each level adds 2 more, up to 20 per level. The next level starts by itself after a short "Level" message.
 - **Each level is harder:** the circles get smaller, appear farther out, and stay for a little less time. Two circles appear at once from level 8, and three from level 15.
 - **Plenty of time:** a circle stays for 8 seconds at level 1, and this shortens slowly to a minimum of 4 seconds. A shrinking ring shows the time left.
 - **Missing a circle costs nothing.** It fades away and the next one appears.
@@ -18,8 +18,8 @@ Orange circles appear one at a time. Reach for each one with either hand before 
 ### Memory
 Five coloured shapes are spread around you. A large "WATCH THE SHAPES" message appears first, then the shapes light up in a pattern. Reach for them in the same order.
 
-- The first pattern has 4 shapes, and every completed pattern adds one. There is no limit.
-- If you touch the wrong shape, the same pattern plays again. There is no penalty.
+- The first pattern has 4 shapes, and every completed pattern adds one. There is no limit. The same shape never appears twice in a row.
+- If you touch the wrong shape, the game stops and asks what to do. If it was an accident while reaching for another shape, you can carry on from where you were. Otherwise you restart with a new pattern of 4. Points you have earned are kept.
 - 1 point for each correct shape.
 
 ## Safety
@@ -30,7 +30,7 @@ The game assumes nobody else is with you, so keep everything supported.
 - **Standing:** stand right at a solid counter and hold it with one hand. Reach with the other.
 - Keep your phone within reach so you can call someone.
 - Skip a session if you feel dizzy, very tired or unsteady, and stop if anything hurts.
-- There are no forced breaks. The **Rest** button is always on the screen, and the game pauses if you switch to another app.
+- There are no forced breaks. The **Pause** button is always on the screen, and the game pauses if you switch to another app.
 
 ## Getting started
 

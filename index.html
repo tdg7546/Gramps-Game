@@ -27,6 +27,7 @@ input{font:inherit;min-height:56px;padding:8px 14px;border:3px solid var(--ink);
 #err{color:var(--red);font-weight:700}
 #hud{display:flex;justify-content:space-between;align-items:center;gap:12px;padding-top:8px}
 #count{font-weight:700;font-size:1.15rem}
+#rest{background:var(--gold);border-color:var(--ink);font-size:1.35rem;min-width:150px;min-height:72px}
 #msg{font-size:1.4rem;font-weight:700;min-height:2.6em;line-height:1.25}
 #wrap{position:relative;flex:1;min-height:0;display:flex;justify-content:center;align-items:flex-start}
 canvas{width:auto;height:auto;max-width:100%;max-height:calc(100dvh - 230px);border-radius:16px;background:#000}
@@ -69,14 +70,15 @@ canvas{width:auto;height:auto;max-width:100%;max-height:calc(100dvh - 230px);bor
 </section>
 
 <section id="stage" class="screen">
-  <div id="hud"><span id="count"></span><button id="rest">Rest</button></div>
+  <div id="hud"><span id="count"></span><button id="rest">⏸ Pause</button></div>
   <div id="msg" aria-live="polite"></div>
   <div id="wrap">
     <canvas id="cv" width="480" height="640"></canvas>
     <div id="over">
-      <h2 id="otitle">Resting</h2>
+      <h2 id="otitle">Paused</h2>
       <p id="otext"></p>
       <button class="main" id="resume">Continue</button>
+      <button id="restart" style="display:none">Restart</button>
       <button id="quit">Finish</button>
     </div>
   </div>
@@ -209,14 +211,19 @@ function release() {
   if (stream) stream.getTracks().forEach(t => t.stop());
   stream = null;
 }
-function pause(title, text, next) {
-  running = false; g.pendingNext = !!next;
-  $('#otitle').textContent = title; $('#otext').textContent = text; $('#over').classList.add('on');
+function pause(title, text, next, wrong) {
+  running = false; g.pendingNext = !!next; g.wrongPending = !!wrong;
+  $('#otitle').textContent = title; $('#otext').textContent = text;
+  $('#restart').style.display = wrong ? '' : 'none';
+  $('#resume').textContent = wrong ? 'It was an accident. Continue' : 'Continue';
+  $('#over').classList.add('on');
 }
 function resume() {
   $('#over').classList.remove('on');
   if (g.pendingNext) { g.level++; g.lvlCount = 0; g.pendingNext = false; }
-  g.prev = performance.now(); g.tgts = []; g.nextAt = 0; if (cfg.game === 'memory') g.phase = 'ready';
+  g.prev = performance.now(); g.tgts = []; g.nextAt = 0;
+  if (g.wrongPending) { g.wrongPending = false; g.phase = 'input'; g.armed = false; g.hold = null; msg('Carry on with the same order.'); }
+  else if (cfg.game === 'memory') g.phase = 'ready';
   running = true; lastT = -1; requestAnimationFrame(loop);
 }
 
@@ -255,6 +262,7 @@ function tick(P) {
   if (!bodyOk(P)) { msg('Move back until your head, shoulders and hands show.'); return; }
   const now = performance.now();
   drawPose(P);
+  if (g.lb && now < g.lb.until) banner(g.lb.text, g.lb.sub);
   const L = P[11], R = P[12];
   const w = Math.hypot((L.x - R.x) * W, (L.y - R.y) * H) / W, cx = (L.x + R.x) / 2, cy = (L.y + R.y) / 2;
   if (g.tgts.length && now > g.expireAt) { g.tgts = []; g.note = 'The circle faded away.'; g.nextAt = now + 1000; }   // not reached in time: no penalty
@@ -267,7 +275,7 @@ function tick(P) {
     g.tgts = idx.slice(0, n).map(i => { const [dx, dy] = spots[i];
       return {x: cl(cx + dx * d * w), y: cl(cy + (dy < 0 ? -1.1 : dy > 0 ? 1.2 : 0) * w), r: Math.max(.05, rf * w)}; });
   }
-  if (!g.tgts.length) { msg(`${g.note} The next circle is about to appear.`.trim()); return; }
+  if (!g.tgts.length) { msg(g.lb && now < g.lb.until ? `Level ${g.level} is starting.` : `${g.note} The next circle is about to appear.`.trim()); return; }
   msg(g.tgts.length > 1 ? `Reach for all ${g.tgts.length} circles, in any order.` : 'Reach for the circle with either hand.');
   const f = Math.min(1, (now - g.spawnAt) / (g.expireAt - g.spawnAt));          // 0 when it appears, 1 when it fades away
   const fade = f > .75 ? 1 - (f - .75) / .25 * .6 : 1;
@@ -284,10 +292,10 @@ function tick(P) {
     return !hit;
   });
   if (before && !g.tgts.length) g.nextAt = now + 700;
-  if (g.lvlCount >= need(g.level)) {
+  if (g.lvlCount >= need(g.level)) {                       // next level starts by itself
     const n2 = Math.min(3, 1 + Math.floor(g.level / 7));
-    pause(`Level ${g.level} complete`, `Points: ${g.score}. Next: level ${g.level + 1}, with smaller circles, less time per circle and a farther reach.` +
-      (n2 > Math.min(3, 1 + Math.floor((g.level - 1) / 7)) ? ` From this level, ${n2} circles appear at once.` : ''), true);
+    g.lb = {until: now + 2800, text: `LEVEL ${g.level + 1}`, sub: n2 > Math.min(3, 1 + Math.floor((g.level - 1) / 7)) ? `${n2} circles at once` : `Points: ${g.score}`};
+    g.level++; g.lvlCount = 0; g.tgts = []; g.nextAt = now + 3000;
   }
 }
 
@@ -322,7 +330,7 @@ function memTick(P) {
   if (!g.pads && !ok) { msg('Move back until your head, shoulders and hands show.'); return; }
   if (g.phase === 'ready') {
     if (ok) setPads(P[11], P[12]);
-    while (g.seq.length < g.len) g.seq.push(Math.floor(Math.random() * PADS.length));
+    while (g.seq.length < g.len) { const prev = g.seq[g.seq.length - 1]; let k; do { k = Math.floor(Math.random() * PADS.length); } while (k === prev); g.seq.push(k); }
     g.phase = 'announce'; g.until = now + 3500; g.lit = -1; g.si = 0; msg('Get ready to watch the pattern.');
   }
   g.pads.forEach((p, i) => shape(i, p.x * W, p.y * H, p.r * W, PCOL[i], g.lit === i && now < g.litUntil));
@@ -345,7 +353,7 @@ function memTick(P) {
         if (hit === g.seq[g.idx]) {
           g.score++; g.idx++; msg(`${g.idx} of ${g.seq.length}`);
           if (g.idx === g.seq.length) { g.rounds++; g.maxLen = Math.max(g.maxLen, g.len); g.phase = 'gap'; g.until = now + 1500; msg(`Pattern of ${g.len} complete.`); }
-        } else { msg('Wrong shape. The pattern will play again.'); g.phase = 'announce'; g.until = now + 3000; g.si = 0; }
+        } else { pause('Wrong shape', 'Did you touch it by accident while reaching for another one? You can carry on from where you were, or restart with a new pattern.', false, true); }
       }
     }
   } else if (g.phase === 'gap' && now > g.until) { g.len++; g.phase = 'ready'; }
@@ -369,10 +377,15 @@ async function finish() {
 $('#start').onclick = start;
 $('#again').onclick = start;
 $('#home2').onclick = () => show('home');
-$('#rest').onclick = () => pause('Resting', 'Take as long as you need.');
+$('#rest').onclick = () => pause('Paused', 'Take as long as you need.');
 $('#resume').onclick = resume;
+$('#restart').onclick = () => {
+  $('#over').classList.remove('on');
+  g.wrongPending = false; g.len = 4; g.seq = []; g.phase = 'ready'; g.prev = performance.now();
+  running = true; lastT = -1; requestAnimationFrame(loop);
+};
 $('#quit').onclick = () => { $('#over').classList.remove('on'); finish(); };
-document.addEventListener('visibilitychange', () => { if (document.hidden && running) pause('Resting', 'Take as long as you need.'); });
+document.addEventListener('visibilitychange', () => { if (document.hidden && running) pause('Paused', 'Take as long as you need.'); });
 refresh(); renderBoard();
 </script>
 </body>
