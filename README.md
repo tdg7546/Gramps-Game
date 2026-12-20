@@ -10,7 +10,7 @@ A phone game for people with Parkinson's. The phone's front camera watches your 
 Orange circles appear one at a time. Reach for each one with either hand before it fades away.
 
 - **The levels never end.** Level 1 has 6 reaches, and each level adds 2 more, up to 20 per level. The next level starts by itself after a short "Level" message.
-- **Each level is harder:** the circles get smaller, appear farther out, and stay for a little less time. Two circles appear at once from level 8, and three from level 15.
+- **Each level is harder:** the circles get smaller, appear farther out, and stay for a little less time. Two circles appear at once from level 6, three from level 11, and four from level 16. After that, the number stays at four and the time for each circle keeps getting shorter.
 - **Plenty of time:** a circle stays for 8 seconds at level 1, and this shortens slowly to a minimum of 4 seconds. A shrinking ring shows the time left.
 - **Missing a circle costs nothing.** It fades away and the next one appears.
 - **Points:** 3 points for a quick reach, 2 for a medium one, and 1 for a slower one.
@@ -19,7 +19,7 @@ Orange circles appear one at a time. Reach for each one with either hand before 
 Five coloured shapes are spread around you. A large "WATCH THE SHAPES" message appears first, then the shapes light up in a pattern. Reach for them in the same order.
 
 - The first pattern has 4 shapes, and every completed pattern adds one. There is no limit. The same shape never appears twice in a row.
-- If you touch the wrong shape, the game stops and asks what to do. If it was an accident while reaching for another shape, you can carry on from where you were. Otherwise you restart with a new pattern of 4. Points you have earned are kept.
+- If you touch the wrong shape, the game stops and asks what to do. If it was an accident while reaching for another shape, you enter the same pattern again from the first shape, without it being shown again. Otherwise you restart with a new pattern of 4. Points you have earned are kept, and you don't earn them twice for the same shape.
 - 1 point for each correct shape.
 
 ## Safety
