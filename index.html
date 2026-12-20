@@ -14,17 +14,19 @@ body{padding:env(safe-area-inset-top) 16px env(safe-area-inset-bottom);display:f
 h1{font-size:2.2rem;margin:.6em 0 .2em}
 h2{margin:.2em 0}
 p{line-height:1.45;margin:.4em 0;max-width:34em}
+ol{margin:.2em 0;padding-left:1.4em;line-height:1.5}
 .screen{display:none;flex:1;flex-direction:column;gap:12px;padding-bottom:16px}
 .screen.on{display:flex}
 button{font:inherit;font-weight:700;min-height:64px;padding:12px 20px;border-radius:14px;border:3px solid var(--ink);background:var(--card);color:var(--ink);cursor:pointer}
 button.main{background:var(--accent);border-color:var(--accent);color:#fff;font-size:1.25rem}
 button[aria-pressed=true]{background:var(--ink);color:#fff}
-button:focus-visible{outline:4px solid var(--gold);outline-offset:2px}
+button:focus-visible,input:focus-visible{outline:4px solid var(--gold);outline-offset:2px}
+input{font:inherit;min-height:56px;padding:8px 14px;border:3px solid var(--ink);border-radius:14px;width:100%;background:#fff;color:var(--ink)}
 .row{display:flex;gap:8px}.row button{flex:1;min-height:56px;padding:8px}
 .note{background:var(--card);border-radius:14px;padding:12px 16px;border-left:8px solid var(--gold)}
 #err{color:var(--red);font-weight:700}
 #hud{display:flex;justify-content:space-between;align-items:center;gap:12px;padding-top:8px}
-#count{font-weight:700;font-size:1.2rem}
+#count{font-weight:700;font-size:1.15rem}
 #msg{font-size:1.4rem;font-weight:700;min-height:2.6em;line-height:1.25}
 #wrap{position:relative;flex:1;min-height:0;display:flex;justify-content:center;align-items:flex-start}
 canvas{width:auto;height:auto;max-width:100%;max-height:calc(100dvh - 230px);border-radius:16px;background:#000}
@@ -36,40 +38,46 @@ canvas{width:auto;height:auto;max-width:100%;max-height:calc(100dvh - 230px);bor
 
 <section id="home" class="screen on">
   <h1>Big Moves</h1>
-  <p>Reach for glowing circles in time with a beat. Big, steady movement is the goal. There are no scores to beat and no time pressure. Your camera video stays on your phone.</p>
+  <p>Reach for shapes on the screen. You earn 1 point for each successful reach.</p>
+  <p><b>Your name</b> (shown on the leaderboard)</p>
+  <input id="name" maxlength="20" autocomplete="nickname" placeholder="First name or nickname">
   <p id="stats"></p>
+  <p id="high"></p>
   <p><b>Game</b></p>
   <div class="row">
     <button data-g="game" data-v="reach" aria-pressed="true">Reach</button>
     <button data-g="game" data-v="memory" aria-pressed="false">Memory</button>
   </div>
-  <p>Reach: circles appear on a beat. Memory: watch a pattern of coloured shapes, then reach for them in the same order, like Simon. Earn stars and medals.</p>
+  <p>Reach: circles appear on a rhythm. Each level has several reaches, and the levels never end. Memory: watch a pattern of coloured shapes, then reach for them in the same order.</p>
   <p><b>Where are you?</b></p>
   <div class="row">
     <button data-g="level" data-v="seated" aria-pressed="true">Sitting in a chair</button>
     <button data-g="level" data-v="standing" aria-pressed="false">Standing at a counter</button>
   </div>
-  <p><b>Session length</b></p>
-  <div class="row">
-    <button data-g="mins" data-v="3" aria-pressed="false">3 min</button>
-    <button data-g="mins" data-v="5" aria-pressed="true">5 min</button>
-    <button data-g="mins" data-v="10" aria-pressed="false">10 min</button>
-  </div>
-  <p><b>Beat (reach game)</b></p>
+  <p><b>Rhythm (reach game)</b></p>
   <div class="row">
     <button data-g="beat" data-v="50" aria-pressed="true">Slow</button>
     <button data-g="beat" data-v="70" aria-pressed="false">Medium</button>
     <button data-g="beat" data-v="0" aria-pressed="false">Off</button>
   </div>
-  <p><b>Reach distance: <span id="scl"></span></b> (grows a little after each full session)</p>
+  <p><b>Sound</b></p>
+  <div class="row">
+    <button data-g="sound" data-v="on" aria-pressed="true">On</button>
+    <button data-g="sound" data-v="off" aria-pressed="false">Off</button>
+  </div>
+  <p><b>Starting reach distance: <span id="scl"></span></b></p>
   <div class="row"><button id="shorter">Shorter</button><button id="longer">Longer</button></div>
   <button class="main" id="start">Start</button>
   <div class="note"><b>Before you start.</b> You are on your own, so keep it supported.
     <br>Sitting: a sturdy chair with arms, against a wall, feet flat on the floor.
     <br>Standing: stand right at a solid counter and hold it with one hand. Reach with the other.
     <br>Keep your phone within reach so you can call someone. Skip a session if you feel dizzy, very tired, or unsteady, and stop if anything hurts.
-    <br>Prop the phone at chest height, about 1.5 metres away, so your head, shoulders and hands show.</div>
+    <br>Prop the phone at chest height, about 1.5 metres away, so your head, shoulders and hands show.
+    <br>No sound on an iPhone? Turn the side switch off silent and turn the volume up. The rhythm also shows on screen.</div>
   <p id="err" role="alert"></p>
+  <h2>Leaderboard</h2>
+  <div id="board"></div>
+  <p id="boardnote"></p>
 </section>
 
 <section id="stage" class="screen">
@@ -80,7 +88,7 @@ canvas{width:auto;height:auto;max-width:100%;max-height:calc(100dvh - 230px);bor
     <div id="over">
       <h2 id="otitle">Resting</h2>
       <p id="otext"></p>
-      <button class="main" id="resume">Keep going</button>
+      <button class="main" id="resume">Continue</button>
       <button id="quit">Finish</button>
     </div>
   </div>
@@ -88,14 +96,19 @@ canvas{width:auto;height:auto;max-width:100%;max-height:calc(100dvh - 230px);bor
 </section>
 
 <section id="done" class="screen">
-  <h1>Well done</h1>
+  <h1>Session summary</h1>
   <p id="sum"></p>
-  <button class="main" id="again">Go again</button>
+  <button class="main" id="again">Play again</button>
   <button id="home2">Back to start</button>
 </section>
 
 <script type="module">
 import {PoseLandmarker, FilesetResolver} from "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/vision_bundle.mjs";
+
+/* To share the leaderboard between phones, paste your Firebase Realtime Database URL here,
+   for example 'https://your-project-default-rtdb.firebaseio.com' (no trailing slash).
+   Left empty, scores are kept on this device only. */
+const DB_URL = '';
 
 const $ = s => document.querySelector(s);
 const video = $('#cam'), cv = $('#cv'), ctx = cv.getContext('2d');
@@ -103,7 +116,7 @@ const store = {
   get(k, d) { try { const v = JSON.parse(localStorage.getItem(k)); return v ?? d; } catch { return d; } },
   set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} }
 };
-const cfg = {game: 'reach', level: 'seated', mins: '5', beat: '50'};
+const cfg = {game: 'reach', level: 'seated', beat: '50', sound: 'on'};
 let scale = store.get('bm_scale', 1.1);
 let landmarker, stream, running = false, lastT = -1, W = 480, H = 640, g = {}, ac = null, timer = null;
 
@@ -111,14 +124,48 @@ const msg = t => { if ($('#msg').textContent !== t) $('#msg').textContent = t; }
 const show = id => document.querySelectorAll('.screen').forEach(s => s.classList.toggle('on', s.id === id));
 const today = () => new Date().toLocaleDateString('en-CA');
 const buzz = () => navigator.vibrate && navigator.vibrate(50);
-const fmt = ms => { const s = Math.max(0, Math.ceil(ms / 1000)); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); };
+const need = L => Math.min(20, 6 + 2 * (L - 1));                      // reaches per level (levels themselves never end)
+const dist = L => Math.min(cfg.level === 'standing' ? 1.6 : 2, scale + .08 * (L - 1));   // reach distance is capped for safety
+const cleanName = s => s.replace(/[.$#\[\]\/\\]/g, '').trim().slice(0, 20);
+const getName = () => cleanName($('#name').value) || 'Player';
 
+/* ---------- scores and leaderboard ---------- */
 function refresh() {
   $('#scl').textContent = scale.toFixed(1);
   const days = store.get('bm_days', {}); let week = 0;
   for (let i = 0; i < 7; i++) { const d = new Date(); d.setDate(d.getDate() - i); week += days[d.toLocaleDateString('en-CA')] || 0; }
-  $('#stats').textContent = `Reaches today: ${days[today()] || 0}. Last 7 days: ${week}.`;
+  $('#stats').textContent = `Points today: ${days[today()] || 0}. Last 7 days: ${week}.`;
+  const h = store.get('bm_highs', {})[getName()] || {};
+  $('#high').textContent = `Your high scores. Reach: ${h.reach ? h.reach.points + ' points, level ' + h.reach.level : 'none yet'}. Memory: ${h.memory ? h.memory.points + ' points, pattern of ' + h.memory.pattern : 'none yet'}.`;
 }
+async function pushRemote(game, name, entry) {
+  if (!DB_URL) return;
+  const url = `${DB_URL}/scores/${game}/${encodeURIComponent(name)}.json`;
+  try {
+    const cur = await (await fetch(url)).json();
+    if (!cur || entry.points > Number(cur.points)) await fetch(url, {method: 'PUT', body: JSON.stringify(entry)});
+  } catch {}
+}
+async function loadBoard(game) {
+  let data = null;
+  if (DB_URL) { try { data = await (await fetch(`${DB_URL}/scores/${game}.json`)).json(); } catch {} }
+  if (!data) { data = {}; const hs = store.get('bm_highs', {}); for (const n in hs) if (hs[n][game]) data[n] = hs[n][game]; }
+  return Object.entries(data).filter(([, e]) => e && Number(e.points) > 0).sort((a, b) => b[1].points - a[1].points).slice(0, 10);
+}
+async function renderBoard() {
+  const frag = document.createDocumentFragment();
+  for (const [game, label, unit] of [['reach', 'Reach', 'level'], ['memory', 'Memory', 'pattern']]) {
+    const rows = await loadBoard(game), head = document.createElement('p'), b = document.createElement('b');
+    b.textContent = label; head.append(b); frag.append(head);
+    if (!rows.length) { const p = document.createElement('p'); p.textContent = 'No scores yet.'; frag.append(p); continue; }
+    const ol = document.createElement('ol');
+    for (const [n, e] of rows) { const li = document.createElement('li'); li.textContent = `${n}: ${Number(e.points)} points (${unit} ${Number(e[unit]) || '-'})`; ol.append(li); }
+    frag.append(ol);
+  }
+  $('#board').replaceChildren(frag);
+  $('#boardnote').textContent = DB_URL ? 'Shared leaderboard. It shows each player\'s best score for each game.' : 'Scores are stored on this device only.';
+}
+
 document.querySelectorAll('[data-g]').forEach(b => b.onclick = () => {
   cfg[b.dataset.g] = b.dataset.v;
   document.querySelectorAll(`[data-g=${b.dataset.g}]`).forEach(x => x.setAttribute('aria-pressed', x === b));
@@ -126,12 +173,14 @@ document.querySelectorAll('[data-g]').forEach(b => b.onclick = () => {
 const nudge = d => { scale = Math.min(2, Math.max(.8, +(scale + d).toFixed(2))); store.set('bm_scale', scale); refresh(); };
 $('#shorter').onclick = () => nudge(-.1);
 $('#longer').onclick = () => nudge(.1);
+$('#name').value = store.get('bm_name', '');
+$('#name').oninput = () => { store.set('bm_name', $('#name').value); refresh(); };
 
 async function loadModel() {
   if (landmarker) return;
-  let step = 'tracker runtime files (from cdn.jsdelivr.net)', fs;
+  let fs;
   try { fs = await FilesetResolver.forVisionTasks("https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm"); }
-  catch (e) { e.step = step; throw e; }
+  catch (e) { e.step = 'tracker runtime files (from cdn.jsdelivr.net)'; throw e; }
   const make = delegate => PoseLandmarker.createFromOptions(fs, {
     baseOptions: {modelAssetPath: "https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/1/pose_landmarker_lite.task", delegate},
     runningMode: "VIDEO", numPoses: 1});
@@ -140,18 +189,27 @@ async function loadModel() {
   } catch (e) { e.step = 'tracking model file (from storage.googleapis.com)'; throw e; }
 }
 
-/* beat: a click (or silence) every interval; a new circle may appear only on a beat */
-function click() {
-  if (!ac) return;
-  const o = ac.createOscillator(), v = ac.createGain();
-  o.frequency.value = 880; v.gain.setValueAtTime(.25, ac.currentTime);
-  v.gain.exponentialRampToValueAtTime(.001, ac.currentTime + .08);
-  o.connect(v).connect(ac.destination); o.start(); o.stop(ac.currentTime + .09);
+/* ---------- sound (unlocked inside the tap, which phones require) ---------- */
+function unlockAudio() {
+  try {
+    const A = window.AudioContext || window.webkitAudioContext; ac = ac || new A(); ac.resume();
+    const s = ac.createBufferSource(); s.buffer = ac.createBuffer(1, 1, 22050); s.connect(ac.destination); s.start(0);
+  } catch {}
 }
+function tone(f, d = .3, vol = .35) {
+  if (!ac || cfg.sound !== 'on') return;
+  const o = ac.createOscillator(), v = ac.createGain();
+  o.frequency.value = f; v.gain.setValueAtTime(vol, ac.currentTime);
+  v.gain.exponentialRampToValueAtTime(.001, ac.currentTime + d);
+  o.connect(v).connect(ac.destination); o.start(); o.stop(ac.currentTime + d + .02);
+}
+
+/* ---------- reach-game rhythm: circles appear on the beat, and the screen pulses with it ---------- */
 function startBeat() {
   stopBeat(); if (cfg.game === 'memory') return;
-  const iv = cfg.beat === '0' ? 1200 : 60000 / +cfg.beat;
-  timer = setInterval(() => { click(); g.canSpawn = true; }, iv);
+  const L = g.level, bpm = cfg.beat === '0' ? 0 : +cfg.beat + Math.min(30, 4 * (L - 1));
+  g.rhythm = bpm > 0; g.iv = bpm ? 60000 / bpm : Math.max(800, 1200 - 40 * (L - 1)); g.beatAt = performance.now();
+  timer = setInterval(() => { g.beatAt = performance.now(); if (g.rhythm) tone(660, .12, .5); g.canSpawn = true; }, g.iv);
 }
 function stopBeat() { clearInterval(timer); timer = null; }
 
@@ -172,10 +230,9 @@ async function start() {
       NotReadableError: 'Another app is using the camera. Close it and try again.'}[e.name];
     return fail(why || 'The camera could not start (' + e.name + ').');
   }
-  if (cfg.beat !== '0' || cfg.game === 'memory') { const A = window.AudioContext || window.webkitAudioContext; ac = ac || new A(); ac.resume(); }
   W = cv.width = video.videoWidth; H = cv.height = video.videoHeight;
-  g = {score: 0, tgt: null, last: -1, active: 0, prev: performance.now(), mlen: () => +cfg.mins * 60000, nextRest: 90000, canSpawn: false, lost: 0, rounds: 0, len: 2, phase: 'ready', seq: [], pads: null, maxLen: 0};
-  fx = [];
+  g = {score: 0, level: 1, lvlCount: 0, tgts: [], last: -1, active: 0, prev: performance.now(), nextRest: 90000, canSpawn: false,
+       pendingNext: false, len: 4, rounds: 0, maxLen: 0, phase: 'ready', seq: [], pads: null, iv: 1200, beatAt: 0, rhythm: false, spawnAt: 0};
   $('#over').classList.remove('on');
   running = true; lastT = -1; startBeat(); requestAnimationFrame(loop);
 }
@@ -185,13 +242,14 @@ function release() {
   if (stream) stream.getTracks().forEach(t => t.stop());
   stream = null;
 }
-
-function pause(title, text) {
-  running = false; stopBeat();
+function pause(title, text, next) {
+  running = false; stopBeat(); g.pendingNext = !!next;
   $('#otitle').textContent = title; $('#otext').textContent = text; $('#over').classList.add('on');
 }
 function resume() {
-  $('#over').classList.remove('on'); g.prev = performance.now(); g.tgt = null; g.canSpawn = false; if (cfg.game === 'memory') g.phase = 'ready';
+  $('#over').classList.remove('on');
+  if (g.pendingNext) { g.level++; g.lvlCount = 0; g.nextRest = g.active + 90000; g.pendingNext = false; }
+  g.prev = performance.now(); g.tgts = []; g.canSpawn = false; if (cfg.game === 'memory') g.phase = 'ready';
   running = true; lastT = -1; startBeat(); requestAnimationFrame(loop);
 }
 
@@ -205,91 +263,110 @@ function loop() {
   ctx.save(); ctx.translate(W, 0); ctx.scale(-1, 1); ctx.drawImage(video, 0, 0, W, H); ctx.restore();
   const lm = res.landmarks && res.landmarks[0];
   const P = lm ? lm.map(p => ({x: 1 - p.x, y: p.y, v: p.visibility ?? 1})) : null;
-  $('#count').textContent = (cfg.game === 'memory' ? `${g.rounds} rounds` : `${g.score} reaches`) + ` · ${fmt(g.mlen() - g.active)} left`;
-  if (g.active >= g.mlen()) { finish(true); return; }
-  if (g.active >= g.nextRest) { g.nextRest += 90000; pause('Rest break', 'Sit down, sip some water and take a few slow breaths. Carry on when you feel ready.'); return; }
-  (cfg.game === 'memory' ? memTick : tick)(P); drawFx();
+  $('#count').textContent = cfg.game === 'memory'
+    ? `Pattern of ${g.len} · ${g.score} points`
+    : `Level ${g.level} · ${g.lvlCount} of ${need(g.level)} · ${g.score} points`;
+  if (g.active >= g.nextRest) { g.nextRest += 90000; pause('Rest break', 'Sit down, sip some water and take a few slow breaths. Continue when you are ready.'); return; }
+  (cfg.game === 'memory' ? memTick : tick)(P);
 }
 
-const SPOTS = {
-  seated: [[-1, 0], [1, 0], [-.8, -1], [.8, -1], [-.7, 1], [.7, 1]],
-  standing: [[-1, 0], [1, 0], [-.8, -1], [.8, -1], [0, -1]]
-};
-const PRAISE = ['Nice reach.', 'Good, nice and big.', 'Lovely, keep it flowing.', 'Well reached.'];
-
-function tick(P) {
-  const L = P && P[11], R = P && P[12];
-  if (P) { ctx.lineWidth = 6; ctx.strokeStyle = 'rgba(255,255,255,.85)'; ctx.beginPath(); ctx.moveTo(L.x * W, L.y * H); ctx.lineTo(R.x * W, R.y * H); ctx.stroke(); }
-  if (!P || L.v < .5 || R.v < .5) { msg('Move back until your head, shoulders and hands show.'); return; }
+function drawPose(P) {
+  const L = P[11], R = P[12];
+  ctx.lineWidth = 6; ctx.strokeStyle = 'rgba(255,255,255,.85)'; ctx.beginPath(); ctx.moveTo(L.x * W, L.y * H); ctx.lineTo(R.x * W, R.y * H); ctx.stroke();
   for (const i of [15, 16]) if (P[i].v > .4) {
     ctx.beginPath(); ctx.arc(P[i].x * W, P[i].y * H, 14, 0, 7); ctx.fillStyle = '#fff'; ctx.fill();
     ctx.strokeStyle = '#0f6f78'; ctx.lineWidth = 5; ctx.stroke();
   }
-  const w = Math.hypot((L.x - R.x) * W, (L.y - R.y) * H) / W, cx = (L.x + R.x) / 2, cy = (L.y + R.y) / 2;
-  if (!g.tgt && g.canSpawn) {
-    const spots = SPOTS[cfg.level]; let i; do { i = Math.floor(Math.random() * spots.length); } while (i === g.last);
-    g.last = i; g.canSpawn = false; const [dx, dy] = spots[i];
-    const cl = v => Math.min(.92, Math.max(.08, v));
-    g.tgt = {x: cl(cx + dx * scale * w), y: cl(cy + (dy < 0 ? -1.1 : dy > 0 ? 1.2 : 0) * w), r: Math.max(.1, .6 * w)};
+}
+const bodyOk = P => P && P[11].v >= .5 && P[12].v >= .5;
+
+/* ---------- Reach game: endless levels ---------- */
+const SPOTS = {
+  seated: [[-1, 0], [1, 0], [-.8, -1], [.8, -1], [-.7, 1], [.7, 1]],
+  standing: [[-1, 0], [1, 0], [-.8, -1], [.8, -1], [0, -1]]
+};
+function tick(P) {
+  if (!bodyOk(P)) { msg('Move back until your head, shoulders and hands show.'); return; }
+  const now = performance.now(), ph = g.rhythm ? Math.min(1, (now - g.beatAt) / g.iv) : 0;
+  if (g.rhythm) {                                   // the screen edges flash on every beat
+    ctx.fillStyle = `rgba(242,163,58,${Math.max(0, .7 - ph * 1.6)})`; ctx.fillRect(0, 0, W, 26); ctx.fillRect(0, H - 26, W, 26);
   }
-  const t = g.tgt;
-  if (!t) { msg(g.score ? PRAISE[g.score % PRAISE.length] : 'Get ready. A circle will appear on the beat.'); return; }
-  msg('Reach for the circle with either hand.');
-  ctx.beginPath(); ctx.arc(t.x * W, t.y * H, t.r * W * (1 + .06 * Math.sin(performance.now() / 200)), 0, 7);
-  ctx.fillStyle = 'rgba(242,163,58,.75)'; ctx.fill(); ctx.lineWidth = 8; ctx.strokeStyle = '#fff'; ctx.stroke();
-  for (const i of [15, 16]) if (P[i].v > .4 && Math.hypot((P[i].x - t.x) * W, (P[i].y - t.y) * H) < t.r * W) {
-    g.score++; g.tgt = null; buzz(); break;
+  drawPose(P);
+  const L = P[11], R = P[12];
+  const w = Math.hypot((L.x - R.x) * W, (L.y - R.y) * H) / W, cx = (L.x + R.x) / 2, cy = (L.y + R.y) / 2;
+  if (!g.tgts.length && g.canSpawn) {
+    const spots = SPOTS[cfg.level], n = Math.min(3, 1 + Math.floor((g.level - 1) / 7));   // 2 circles from level 8, 3 from level 15
+    const idx = spots.map((_, i) => i).sort(() => Math.random() - .5);
+    if (idx[0] === g.last) idx.push(idx.shift());
+    g.last = idx[0]; g.canSpawn = false; g.spawnAt = now;
+    const cl = v => Math.min(.92, Math.max(.08, v)), d = dist(g.level), rf = Math.max(.22, .6 - .03 * (g.level - 1));
+    g.tgts = idx.slice(0, n).map(i => { const [dx, dy] = spots[i];
+      return {x: cl(cx + dx * d * w), y: cl(cy + (dy < 0 ? -1.1 : dy > 0 ? 1.2 : 0) * w), r: Math.max(.05, rf * w)}; });
+  }
+  if (!g.tgts.length) { msg('The next circle appears on the beat.'); return; }
+  msg(g.tgts.length > 1 ? `Reach for all ${g.tgts.length} circles, in any order.` : 'Reach for the circle with either hand.');
+  const k = g.rhythm ? Math.max(0, 1 - (now - g.spawnAt) / g.iv) : 0;      // a ring closes on each new circle over one beat
+  const pulse = g.rhythm ? 1 + .07 * Math.cos(2 * Math.PI * ph) : 1;
+  for (const t of g.tgts) {
+    ctx.beginPath(); ctx.arc(t.x * W, t.y * H, t.r * W * pulse, 0, 7);
+    ctx.fillStyle = 'rgba(242,163,58,.8)'; ctx.fill(); ctx.lineWidth = 8; ctx.strokeStyle = '#fff'; ctx.stroke();
+    if (k > 0) { ctx.beginPath(); ctx.arc(t.x * W, t.y * H, t.r * W * (1 + 1.4 * k), 0, 7); ctx.lineWidth = 6; ctx.strokeStyle = `rgba(255,255,255,${.4 + .5 * k})`; ctx.stroke(); }
+  }
+  g.tgts = g.tgts.filter(t => {
+    const hit = [15, 16].some(i => P[i].v > .4 && Math.hypot((P[i].x - t.x) * W, (P[i].y - t.y) * H) < t.r * W);
+    if (hit) { g.score++; g.lvlCount++; buzz(); tone(880, .1, .4); }
+    return !hit;
+  });
+  if (g.lvlCount >= need(g.level)) {
+    const n2 = Math.min(3, 1 + Math.floor(g.level / 7));
+    pause(`Level ${g.level} complete`, `Points: ${g.score}. Next: level ${g.level + 1}, with smaller circles, a faster rhythm and a farther reach.` +
+      (n2 > Math.min(3, 1 + Math.floor((g.level - 1) / 7)) ? ` From this level, ${n2} circles appear at once.` : ''), true);
   }
 }
 
-/* ---------- Memory game: watch the coloured shapes, then reach for them in order ---------- */
-const PADS = [[-.8, -1], [.8, -1], [-1, 0], [1, 0]];   // up-left, up-right, left, right
-const PCOL = ['#d03a32', '#2556c9', '#2e8b3e', '#e6b800'];
-const FREQ = [262, 330, 392, 523];
-let fx = [];
-function tone(f, d = .35) {
-  if (!ac) return;
-  const o = ac.createOscillator(), v = ac.createGain();
-  o.frequency.value = f; v.gain.setValueAtTime(.3, ac.currentTime);
-  v.gain.exponentialRampToValueAtTime(.001, ac.currentTime + d);
-  o.connect(v).connect(ac.destination); o.start(); o.stop(ac.currentTime + d + .02);
-}
-const fanfare = () => [523, 659, 784, 1047].forEach((f, i) => setTimeout(() => tone(f, .4), i * 140));
-function confetti() { for (let i = 0; i < 60; i++) fx.push({x: W / 2, y: H * .45, vx: (Math.random() - .5) * 14, vy: -Math.random() * 12 - 3, c: PCOL[i % 4], l: 70}); }
-function drawFx() {
-  fx = fx.filter(p => p.l > 0);
-  for (const p of fx) { p.x += p.vx; p.y += p.vy; p.vy += .5; p.l--; ctx.fillStyle = p.c; ctx.fillRect(p.x, p.y, 10, 10); }
-}
+/* ---------- Memory game: five coloured shapes, patterns that never stop growing ---------- */
+const PADS = [[-.8, -1], [.8, -1], [-1, 0], [1, 0], [0, -1.4]];   // up-left, up-right, left, right, top
+const PCOL = ['#d03a32', '#2556c9', '#2e8b3e', '#e6b800', '#7b3fa0'];
+const FREQ = [262, 330, 392, 523, 440];
 function shape(k, x, y, r, c, lit) {
   ctx.beginPath();
   if (k === 0) ctx.arc(x, y, r, 0, 7);
   else if (k === 1) ctx.rect(x - r * .85, y - r * .85, r * 1.7, r * 1.7);
   else if (k === 2) { ctx.moveTo(x, y - r); ctx.lineTo(x + r * .95, y + r * .8); ctx.lineTo(x - r * .95, y + r * .8); ctx.closePath(); }
-  else { for (let i = 0; i < 10; i++) { const a = -Math.PI / 2 + i * Math.PI / 5, q = i % 2 ? r * .45 : r; ctx[i ? 'lineTo' : 'moveTo'](x + q * Math.cos(a), y + q * Math.sin(a)); } ctx.closePath(); }
-  ctx.fillStyle = lit ? c : c + '66'; ctx.fill(); ctx.lineWidth = lit ? 10 : 6; ctx.strokeStyle = '#fff'; ctx.stroke();
+  else if (k === 3) { for (let i = 0; i < 10; i++) { const a = -Math.PI / 2 + i * Math.PI / 5, q = i % 2 ? r * .45 : r; ctx[i ? 'lineTo' : 'moveTo'](x + q * Math.cos(a), y + q * Math.sin(a)); } ctx.closePath(); }
+  else { ctx.moveTo(x, y - r); ctx.lineTo(x + r * .85, y); ctx.lineTo(x, y + r); ctx.lineTo(x - r * .85, y); ctx.closePath(); }
+  ctx.fillStyle = lit ? c : c + '66'; ctx.fill(); ctx.lineWidth = lit ? 8 : 5; ctx.strokeStyle = '#fff'; ctx.stroke();
+}
+function banner(text, sub) {
+  ctx.fillStyle = 'rgba(18,48,58,.85)'; ctx.fillRect(0, H * .3, W, H * .26);
+  ctx.fillStyle = '#fff'; ctx.textAlign = 'center';
+  let size = Math.round(W * .13); const font = s => `700 ${s}px "Atkinson Hyperlegible",system-ui,sans-serif`;
+  ctx.font = font(size); while (ctx.measureText(text).width > W * .9) ctx.font = font(--size);
+  ctx.fillText(text, W / 2, H * .41);
+  ctx.font = font(Math.round(W * .055)); ctx.fillText(sub, W / 2, H * .5);
 }
 function setPads(L, R) {
   const w = Math.hypot((L.x - R.x) * W, (L.y - R.y) * H) / W, cx = (L.x + R.x) / 2, cy = (L.y + R.y) / 2;
   const cl = v => Math.min(.9, Math.max(.1, v));
-  g.pads = PADS.map(([dx, dy]) => ({x: cl(cx + dx * scale * w), y: cl(cy + (dy < 0 ? -1.1 : 0) * w), r: Math.max(.09, .5 * w)}));
+  g.pads = PADS.map(([dx, dy]) => ({x: cl(cx + dx * scale * w), y: cl(cy + (dy < 0 ? dy * 1.1 : 0) * w), r: Math.max(.06, .32 * w)}));
 }
 function memTick(P) {
-  const now = performance.now(), L = P && P[11], R = P && P[12], ok = P && L.v >= .5 && R.v >= .5;
-  if (ok) {
-    ctx.lineWidth = 6; ctx.strokeStyle = 'rgba(255,255,255,.85)'; ctx.beginPath(); ctx.moveTo(L.x * W, L.y * H); ctx.lineTo(R.x * W, R.y * H); ctx.stroke();
-    for (const i of [15, 16]) if (P[i].v > .4) { ctx.beginPath(); ctx.arc(P[i].x * W, P[i].y * H, 14, 0, 7); ctx.fillStyle = '#fff'; ctx.fill(); ctx.strokeStyle = '#0f6f78'; ctx.lineWidth = 5; ctx.stroke(); }
-  }
+  const now = performance.now(), ok = bodyOk(P);
+  if (ok) drawPose(P);
   if (!g.pads && !ok) { msg('Move back until your head, shoulders and hands show.'); return; }
   if (g.phase === 'ready') {
-    if (ok) setPads(L, R);
-    while (g.seq.length < g.len) g.seq.push(Math.floor(Math.random() * 4));
-    g.phase = 'show'; g.si = 0; g.stepAt = now + 1000; g.lit = -1; msg('Watch the shapes.');
+    if (ok) setPads(P[11], P[12]);
+    while (g.seq.length < g.len) g.seq.push(Math.floor(Math.random() * PADS.length));
+    g.phase = 'announce'; g.until = now + 3500; g.lit = -1; g.si = 0; tone(660, .3); msg('Get ready to watch the pattern.');
   }
-  const all = g.phase === 'celebrate';
-  g.pads.forEach((p, i) => shape(i, p.x * W, p.y * H, p.r * W, PCOL[i], all || (g.lit === i && now < g.litUntil)));
-  if (g.phase === 'show' && now >= g.stepAt) {
-    if (g.si < g.seq.length) { const k = g.seq[g.si++]; g.lit = k; g.litUntil = now + 650; tone(FREQ[k]); g.stepAt = now + 1000; }
-    else { g.phase = 'input'; g.idx = 0; g.armed = false; g.hold = null; msg('Your turn. Reach for them in the same order.'); }
+  g.pads.forEach((p, i) => shape(i, p.x * W, p.y * H, p.r * W, PCOL[i], g.lit === i && now < g.litUntil));
+  const flash = Math.max(350, 650 - 30 * (g.len - 4)), gap = Math.max(550, 1000 - 50 * (g.len - 4));
+  if (g.phase === 'announce') {
+    banner('WATCH THE SHAPES', `Pattern of ${g.len}. It starts in a moment.`);
+    if (now > g.until) { g.phase = 'show'; g.si = 0; g.stepAt = now + 1200; msg('Watch the pattern.'); }
+  } else if (g.phase === 'show' && now >= g.stepAt) {
+    if (g.si < g.seq.length) { const k = g.seq[g.si++]; g.lit = k; g.litUntil = now + flash; tone(FREQ[k]); g.stepAt = now + gap; }
+    else { g.phase = 'input'; g.idx = 0; g.armed = false; g.hold = null; msg('Reach for the shapes in the same order.'); }
   } else if (g.phase === 'input') {
     if (!ok) { msg('Move back until your hands show.'); return; }
     let hit = -1;
@@ -298,41 +375,39 @@ function memTick(P) {
     else if (g.armed) {
       if (!g.hold || g.hold.i !== hit) g.hold = {i: hit, t: now};
       else if (now - g.hold.t > 250) {
-        g.armed = false; g.hold = null; g.lit = hit; g.litUntil = now + 400; tone(FREQ[hit]); g.score++; buzz();
+        g.armed = false; g.hold = null; g.lit = hit; g.litUntil = now + 400; tone(FREQ[hit]); buzz();
         if (hit === g.seq[g.idx]) {
-          g.idx++; msg(`${g.idx} of ${g.seq.length}. Keep going.`);
-          if (g.idx === g.seq.length) reward(now);
-        } else { msg('Not that one. No problem, watch again.'); g.phase = 'show'; g.si = 0; g.stepAt = now + 1800; }
+          g.score++; g.idx++; msg(`${g.idx} of ${g.seq.length}`);
+          if (g.idx === g.seq.length) { g.rounds++; g.maxLen = Math.max(g.maxLen, g.len); g.phase = 'gap'; g.until = now + 1500; msg(`Pattern of ${g.len} complete.`); }
+        } else { msg('Wrong shape. The pattern will play again.'); g.phase = 'announce'; g.until = now + 3000; g.si = 0; }
       }
     }
-  } else if (g.phase === 'celebrate' && now > g.until) { g.len = Math.min(8, g.len + 1); g.phase = 'ready'; }
-}
-function reward(now) {
-  g.rounds++; g.phase = 'celebrate'; g.until = now + 2800; g.maxLen = Math.max(g.maxLen, g.len);
-  const best = store.get('bm_best', 0), isBest = g.len > best; if (isBest) store.set('bm_best', g.len);
-  confetti(); fanfare();
-  const medal = {3: ' Bronze medal!', 6: ' Silver medal!', 10: ' Gold medal!'}[g.rounds] || '';
-  msg(`Round ${g.rounds} done! ${'★'.repeat(Math.min(g.rounds, 8))}${medal}${isBest ? ` New best: ${g.len} shapes!` : ''}`);
+  } else if (g.phase === 'gap' && now > g.until) { g.len++; g.phase = 'ready'; }
 }
 
-function finish(complete) {
+async function finish() {
   release();
+  const name = getName(), mem = cfg.game === 'memory', key = mem ? 'memory' : 'reach';
   const days = store.get('bm_days', {}); days[today()] = (days[today()] || 0) + g.score; store.set('bm_days', days);
-  let text = cfg.game === 'memory'
-    ? `${g.rounds} rounds completed, longest pattern ${g.maxLen} shapes, ${g.score} reaches. Today's total: ${days[today()]}. Your best ever: ${store.get('bm_best', 0)} shapes.`
-    : `${g.score} reaches this session. Today's total: ${days[today()]}.`;
-  if (complete) { scale = Math.min(2, +(scale + .05).toFixed(2)); store.set('bm_scale', scale); text += ' Next time the circles will be a little farther out.'; }
-  $('#sum').textContent = text; refresh(); show('done');
+  const entry = mem ? {points: g.score, pattern: g.maxLen} : {points: g.score, level: g.level};
+  const hs = store.get('bm_highs', {}); hs[name] = hs[name] || {};
+  const best = !hs[name][key] || entry.points > hs[name][key].points;
+  if (best) hs[name][key] = entry; store.set('bm_highs', hs);
+  $('#sum').textContent = `Points this session: ${g.score}. ` + (mem ? `Longest pattern completed: ${g.maxLen}. ` : `Level reached: ${g.level}. `) +
+    `Your high score for this game: ${hs[name][key].points} points. Points today: ${days[today()]}.`;
+  refresh(); show('done');
+  if (best && g.score > 0) await pushRemote(key, name, entry);
+  renderBoard();
 }
 
-$('#start').onclick = start;
-$('#again').onclick = start;
+$('#start').onclick = () => { unlockAudio(); start(); };
+$('#again').onclick = () => { unlockAudio(); start(); };
 $('#home2').onclick = () => show('home');
 $('#rest').onclick = () => pause('Resting', 'Take as long as you need.');
-$('#resume').onclick = resume;
-$('#quit').onclick = () => { $('#over').classList.remove('on'); finish(false); };
+$('#resume').onclick = () => { unlockAudio(); resume(); };
+$('#quit').onclick = () => { $('#over').classList.remove('on'); finish(); };
 document.addEventListener('visibilitychange', () => { if (document.hidden && running) pause('Resting', 'Take as long as you need.'); });
-refresh();
+refresh(); renderBoard();
 </script>
 </body>
 </html>
