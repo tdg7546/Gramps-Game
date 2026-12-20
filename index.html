@@ -38,7 +38,7 @@ canvas{width:auto;height:auto;max-width:100%;max-height:calc(100dvh - 230px);bor
 
 <section id="home" class="screen on">
   <h1>Big Moves</h1>
-  <p>Reach for shapes on the screen. You earn 1 point for each successful reach.</p>
+  <p>Reach for shapes on the screen. Reach game: 1 to 3 points per circle, with more points for reaching it sooner. Memory game: 1 point per correct shape.</p>
   <p><b>Your name</b> (shown on the leaderboard)</p>
   <input id="name" maxlength="20" autocomplete="nickname" placeholder="First name or nickname">
   <p id="stats"></p>
@@ -48,22 +48,11 @@ canvas{width:auto;height:auto;max-width:100%;max-height:calc(100dvh - 230px);bor
     <button data-g="game" data-v="reach" aria-pressed="true">Reach</button>
     <button data-g="game" data-v="memory" aria-pressed="false">Memory</button>
   </div>
-  <p>Reach: circles appear on a rhythm. Each level has several reaches, and the levels never end. Memory: watch a pattern of coloured shapes, then reach for them in the same order.</p>
+  <p>Reach: circles appear one at a time and fade away if they are not reached in time, so there is no need to rush. Each level has several reaches, and the levels never end. Memory: watch a pattern of coloured shapes, then reach for them in the same order.</p>
   <p><b>Where are you?</b></p>
   <div class="row">
     <button data-g="level" data-v="seated" aria-pressed="true">Sitting in a chair</button>
     <button data-g="level" data-v="standing" aria-pressed="false">Standing at a counter</button>
-  </div>
-  <p><b>Rhythm (reach game)</b></p>
-  <div class="row">
-    <button data-g="beat" data-v="50" aria-pressed="true">Slow</button>
-    <button data-g="beat" data-v="70" aria-pressed="false">Medium</button>
-    <button data-g="beat" data-v="0" aria-pressed="false">Off</button>
-  </div>
-  <p><b>Sound</b></p>
-  <div class="row">
-    <button data-g="sound" data-v="on" aria-pressed="true">On</button>
-    <button data-g="sound" data-v="off" aria-pressed="false">Off</button>
   </div>
   <p><b>Starting reach distance: <span id="scl"></span></b></p>
   <div class="row"><button id="shorter">Shorter</button><button id="longer">Longer</button></div>
@@ -72,8 +61,7 @@ canvas{width:auto;height:auto;max-width:100%;max-height:calc(100dvh - 230px);bor
     <br>Sitting: a sturdy chair with arms, against a wall, feet flat on the floor.
     <br>Standing: stand right at a solid counter and hold it with one hand. Reach with the other.
     <br>Keep your phone within reach so you can call someone. Skip a session if you feel dizzy, very tired, or unsteady, and stop if anything hurts.
-    <br>Prop the phone at chest height, about 1.5 metres away, so your head, shoulders and hands show.
-    <br>No sound on an iPhone? Turn the side switch off silent and turn the volume up. The rhythm also shows on screen.</div>
+    <br>Prop the phone at chest height, about 1.5 metres away, so your head, shoulders and hands show.</div>
   <p id="err" role="alert"></p>
   <h2>Leaderboard</h2>
   <div id="board"></div>
@@ -116,9 +104,9 @@ const store = {
   get(k, d) { try { const v = JSON.parse(localStorage.getItem(k)); return v ?? d; } catch { return d; } },
   set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} }
 };
-const cfg = {game: 'reach', level: 'seated', beat: '50', sound: 'on'};
+const cfg = {game: 'reach', level: 'seated'};
 let scale = store.get('bm_scale', 1.1);
-let landmarker, stream, running = false, lastT = -1, W = 480, H = 640, g = {}, ac = null, timer = null;
+let landmarker, stream, running = false, lastT = -1, W = 480, H = 640, g = {};
 
 const msg = t => { if ($('#msg').textContent !== t) $('#msg').textContent = t; };
 const show = id => document.querySelectorAll('.screen').forEach(s => s.classList.toggle('on', s.id === id));
@@ -189,29 +177,8 @@ async function loadModel() {
   } catch (e) { e.step = 'tracking model file (from storage.googleapis.com)'; throw e; }
 }
 
-/* ---------- sound (unlocked inside the tap, which phones require) ---------- */
-function unlockAudio() {
-  try {
-    const A = window.AudioContext || window.webkitAudioContext; ac = ac || new A(); ac.resume();
-    const s = ac.createBufferSource(); s.buffer = ac.createBuffer(1, 1, 22050); s.connect(ac.destination); s.start(0);
-  } catch {}
-}
-function tone(f, d = .3, vol = .35) {
-  if (!ac || cfg.sound !== 'on') return;
-  const o = ac.createOscillator(), v = ac.createGain();
-  o.frequency.value = f; v.gain.setValueAtTime(vol, ac.currentTime);
-  v.gain.exponentialRampToValueAtTime(.001, ac.currentTime + d);
-  o.connect(v).connect(ac.destination); o.start(); o.stop(ac.currentTime + d + .02);
-}
-
-/* ---------- reach-game rhythm: circles appear on the beat, and the screen pulses with it ---------- */
-function startBeat() {
-  stopBeat(); if (cfg.game === 'memory') return;
-  const L = g.level, bpm = cfg.beat === '0' ? 0 : +cfg.beat + Math.min(30, 4 * (L - 1));
-  g.rhythm = bpm > 0; g.iv = bpm ? 60000 / bpm : Math.max(800, 1200 - 40 * (L - 1)); g.beatAt = performance.now();
-  timer = setInterval(() => { g.beatAt = performance.now(); if (g.rhythm) tone(660, .12, .5); g.canSpawn = true; }, g.iv);
-}
-function stopBeat() { clearInterval(timer); timer = null; }
+/* how long a reach circle stays on screen: generous, because movement in Parkinson's can be slow */
+const life = (L, n) => Math.max(4000, 8000 - 250 * (L - 1)) * (1 + .6 * (n - 1));
 
 async function start() {
   $('#err').textContent = '';
@@ -231,26 +198,26 @@ async function start() {
     return fail(why || 'The camera could not start (' + e.name + ').');
   }
   W = cv.width = video.videoWidth; H = cv.height = video.videoHeight;
-  g = {score: 0, level: 1, lvlCount: 0, tgts: [], last: -1, active: 0, prev: performance.now(), nextRest: 90000, canSpawn: false,
-       pendingNext: false, len: 4, rounds: 0, maxLen: 0, phase: 'ready', seq: [], pads: null, iv: 1200, beatAt: 0, rhythm: false, spawnAt: 0};
+  g = {score: 0, level: 1, lvlCount: 0, tgts: [], last: -1, active: 0, prev: performance.now(), nextAt: 0,
+       pendingNext: false, len: 4, rounds: 0, maxLen: 0, phase: 'ready', seq: [], pads: null, spawnAt: 0, expireAt: 0, note: ''};
   $('#over').classList.remove('on');
-  running = true; lastT = -1; startBeat(); requestAnimationFrame(loop);
+  running = true; lastT = -1; requestAnimationFrame(loop);
 }
 
 function release() {
-  running = false; stopBeat();
+  running = false;
   if (stream) stream.getTracks().forEach(t => t.stop());
   stream = null;
 }
 function pause(title, text, next) {
-  running = false; stopBeat(); g.pendingNext = !!next;
+  running = false; g.pendingNext = !!next;
   $('#otitle').textContent = title; $('#otext').textContent = text; $('#over').classList.add('on');
 }
 function resume() {
   $('#over').classList.remove('on');
-  if (g.pendingNext) { g.level++; g.lvlCount = 0; g.nextRest = g.active + 90000; g.pendingNext = false; }
-  g.prev = performance.now(); g.tgts = []; g.canSpawn = false; if (cfg.game === 'memory') g.phase = 'ready';
-  running = true; lastT = -1; startBeat(); requestAnimationFrame(loop);
+  if (g.pendingNext) { g.level++; g.lvlCount = 0; g.pendingNext = false; }
+  g.prev = performance.now(); g.tgts = []; g.nextAt = 0; if (cfg.game === 'memory') g.phase = 'ready';
+  running = true; lastT = -1; requestAnimationFrame(loop);
 }
 
 function loop() {
@@ -266,7 +233,6 @@ function loop() {
   $('#count').textContent = cfg.game === 'memory'
     ? `Pattern of ${g.len} · ${g.score} points`
     : `Level ${g.level} · ${g.lvlCount} of ${need(g.level)} · ${g.score} points`;
-  if (g.active >= g.nextRest) { g.nextRest += 90000; pause('Rest break', 'Sit down, sip some water and take a few slow breaths. Continue when you are ready.'); return; }
   (cfg.game === 'memory' ? memTick : tick)(P);
 }
 
@@ -287,47 +253,47 @@ const SPOTS = {
 };
 function tick(P) {
   if (!bodyOk(P)) { msg('Move back until your head, shoulders and hands show.'); return; }
-  const now = performance.now(), ph = g.rhythm ? Math.min(1, (now - g.beatAt) / g.iv) : 0;
-  if (g.rhythm) {                                   // the screen edges flash on every beat
-    ctx.fillStyle = `rgba(242,163,58,${Math.max(0, .7 - ph * 1.6)})`; ctx.fillRect(0, 0, W, 26); ctx.fillRect(0, H - 26, W, 26);
-  }
+  const now = performance.now();
   drawPose(P);
   const L = P[11], R = P[12];
   const w = Math.hypot((L.x - R.x) * W, (L.y - R.y) * H) / W, cx = (L.x + R.x) / 2, cy = (L.y + R.y) / 2;
-  if (!g.tgts.length && g.canSpawn) {
+  if (g.tgts.length && now > g.expireAt) { g.tgts = []; g.note = 'The circle faded away.'; g.nextAt = now + 1000; }   // not reached in time: no penalty
+  if (!g.tgts.length && now >= g.nextAt) {
     const spots = SPOTS[cfg.level], n = Math.min(3, 1 + Math.floor((g.level - 1) / 7));   // 2 circles from level 8, 3 from level 15
     const idx = spots.map((_, i) => i).sort(() => Math.random() - .5);
     if (idx[0] === g.last) idx.push(idx.shift());
-    g.last = idx[0]; g.canSpawn = false; g.spawnAt = now;
+    g.last = idx[0]; g.spawnAt = now; g.expireAt = now + life(g.level, n); g.note = '';
     const cl = v => Math.min(.92, Math.max(.08, v)), d = dist(g.level), rf = Math.max(.22, .6 - .03 * (g.level - 1));
     g.tgts = idx.slice(0, n).map(i => { const [dx, dy] = spots[i];
       return {x: cl(cx + dx * d * w), y: cl(cy + (dy < 0 ? -1.1 : dy > 0 ? 1.2 : 0) * w), r: Math.max(.05, rf * w)}; });
   }
-  if (!g.tgts.length) { msg('The next circle appears on the beat.'); return; }
+  if (!g.tgts.length) { msg(`${g.note} The next circle is about to appear.`.trim()); return; }
   msg(g.tgts.length > 1 ? `Reach for all ${g.tgts.length} circles, in any order.` : 'Reach for the circle with either hand.');
-  const k = g.rhythm ? Math.max(0, 1 - (now - g.spawnAt) / g.iv) : 0;      // a ring closes on each new circle over one beat
-  const pulse = g.rhythm ? 1 + .07 * Math.cos(2 * Math.PI * ph) : 1;
+  const f = Math.min(1, (now - g.spawnAt) / (g.expireAt - g.spawnAt));          // 0 when it appears, 1 when it fades away
+  const fade = f > .75 ? 1 - (f - .75) / .25 * .6 : 1;
   for (const t of g.tgts) {
-    ctx.beginPath(); ctx.arc(t.x * W, t.y * H, t.r * W * pulse, 0, 7);
-    ctx.fillStyle = 'rgba(242,163,58,.8)'; ctx.fill(); ctx.lineWidth = 8; ctx.strokeStyle = '#fff'; ctx.stroke();
-    if (k > 0) { ctx.beginPath(); ctx.arc(t.x * W, t.y * H, t.r * W * (1 + 1.4 * k), 0, 7); ctx.lineWidth = 6; ctx.strokeStyle = `rgba(255,255,255,${.4 + .5 * k})`; ctx.stroke(); }
+    ctx.beginPath(); ctx.arc(t.x * W, t.y * H, t.r * W, 0, 7);
+    ctx.fillStyle = `rgba(242,163,58,${.8 * fade})`; ctx.fill(); ctx.lineWidth = 8; ctx.strokeStyle = `rgba(255,255,255,${fade})`; ctx.stroke();
+    ctx.beginPath(); ctx.arc(t.x * W, t.y * H, t.r * W * (1 + 1.4 * (1 - f)), 0, 7);   // the ring shrinks as the time runs out
+    ctx.lineWidth = 6; ctx.strokeStyle = 'rgba(255,255,255,.85)'; ctx.stroke();
   }
+  const before = g.tgts.length;
   g.tgts = g.tgts.filter(t => {
     const hit = [15, 16].some(i => P[i].v > .4 && Math.hypot((P[i].x - t.x) * W, (P[i].y - t.y) * H) < t.r * W);
-    if (hit) { g.score++; g.lvlCount++; buzz(); tone(880, .1, .4); }
+    if (hit) { const pts = f < .25 ? 3 : f < .5 ? 2 : 1; g.score += pts; g.lvlCount++; g.note = `+${pts} point${pts > 1 ? 's' : ''}.`; buzz(); }
     return !hit;
   });
+  if (before && !g.tgts.length) g.nextAt = now + 700;
   if (g.lvlCount >= need(g.level)) {
     const n2 = Math.min(3, 1 + Math.floor(g.level / 7));
-    pause(`Level ${g.level} complete`, `Points: ${g.score}. Next: level ${g.level + 1}, with smaller circles, a faster rhythm and a farther reach.` +
+    pause(`Level ${g.level} complete`, `Points: ${g.score}. Next: level ${g.level + 1}, with smaller circles, less time per circle and a farther reach.` +
       (n2 > Math.min(3, 1 + Math.floor((g.level - 1) / 7)) ? ` From this level, ${n2} circles appear at once.` : ''), true);
   }
 }
 
 /* ---------- Memory game: five coloured shapes, patterns that never stop growing ---------- */
-const PADS = [[-.8, -1], [.8, -1], [-1, 0], [1, 0], [0, -1.4]];   // up-left, up-right, left, right, top
+const PADS = [[-1, -1.5], [1, -1.5], [-1.35, .5], [1.35, .5], [0, -2.1]];   // up-left, up-right, left, right, top: spread wide apart
 const PCOL = ['#d03a32', '#2556c9', '#2e8b3e', '#e6b800', '#7b3fa0'];
-const FREQ = [262, 330, 392, 523, 440];
 function shape(k, x, y, r, c, lit) {
   ctx.beginPath();
   if (k === 0) ctx.arc(x, y, r, 0, 7);
@@ -347,8 +313,8 @@ function banner(text, sub) {
 }
 function setPads(L, R) {
   const w = Math.hypot((L.x - R.x) * W, (L.y - R.y) * H) / W, cx = (L.x + R.x) / 2, cy = (L.y + R.y) / 2;
-  const cl = v => Math.min(.9, Math.max(.1, v));
-  g.pads = PADS.map(([dx, dy]) => ({x: cl(cx + dx * scale * w), y: cl(cy + (dy < 0 ? dy * 1.1 : 0) * w), r: Math.max(.06, .32 * w)}));
+  const cl = v => Math.min(.9, Math.max(.1, v)), ms = Math.min(scale, cfg.level === 'standing' ? 1.2 : 2);
+  g.pads = PADS.map(([dx, dy]) => ({x: cl(cx + dx * ms * w), y: cl(cy + dy * w), r: Math.max(.06, .32 * w)}));
 }
 function memTick(P) {
   const now = performance.now(), ok = bodyOk(P);
@@ -357,7 +323,7 @@ function memTick(P) {
   if (g.phase === 'ready') {
     if (ok) setPads(P[11], P[12]);
     while (g.seq.length < g.len) g.seq.push(Math.floor(Math.random() * PADS.length));
-    g.phase = 'announce'; g.until = now + 3500; g.lit = -1; g.si = 0; tone(660, .3); msg('Get ready to watch the pattern.');
+    g.phase = 'announce'; g.until = now + 3500; g.lit = -1; g.si = 0; msg('Get ready to watch the pattern.');
   }
   g.pads.forEach((p, i) => shape(i, p.x * W, p.y * H, p.r * W, PCOL[i], g.lit === i && now < g.litUntil));
   const flash = Math.max(350, 650 - 30 * (g.len - 4)), gap = Math.max(550, 1000 - 50 * (g.len - 4));
@@ -365,7 +331,7 @@ function memTick(P) {
     banner('WATCH THE SHAPES', `Pattern of ${g.len}. It starts in a moment.`);
     if (now > g.until) { g.phase = 'show'; g.si = 0; g.stepAt = now + 1200; msg('Watch the pattern.'); }
   } else if (g.phase === 'show' && now >= g.stepAt) {
-    if (g.si < g.seq.length) { const k = g.seq[g.si++]; g.lit = k; g.litUntil = now + flash; tone(FREQ[k]); g.stepAt = now + gap; }
+    if (g.si < g.seq.length) { const k = g.seq[g.si++]; g.lit = k; g.litUntil = now + flash; g.stepAt = now + gap; }
     else { g.phase = 'input'; g.idx = 0; g.armed = false; g.hold = null; msg('Reach for the shapes in the same order.'); }
   } else if (g.phase === 'input') {
     if (!ok) { msg('Move back until your hands show.'); return; }
@@ -375,7 +341,7 @@ function memTick(P) {
     else if (g.armed) {
       if (!g.hold || g.hold.i !== hit) g.hold = {i: hit, t: now};
       else if (now - g.hold.t > 250) {
-        g.armed = false; g.hold = null; g.lit = hit; g.litUntil = now + 400; tone(FREQ[hit]); buzz();
+        g.armed = false; g.hold = null; g.lit = hit; g.litUntil = now + 400; buzz();
         if (hit === g.seq[g.idx]) {
           g.score++; g.idx++; msg(`${g.idx} of ${g.seq.length}`);
           if (g.idx === g.seq.length) { g.rounds++; g.maxLen = Math.max(g.maxLen, g.len); g.phase = 'gap'; g.until = now + 1500; msg(`Pattern of ${g.len} complete.`); }
@@ -400,11 +366,11 @@ async function finish() {
   renderBoard();
 }
 
-$('#start').onclick = () => { unlockAudio(); start(); };
-$('#again').onclick = () => { unlockAudio(); start(); };
+$('#start').onclick = start;
+$('#again').onclick = start;
 $('#home2').onclick = () => show('home');
 $('#rest').onclick = () => pause('Resting', 'Take as long as you need.');
-$('#resume').onclick = () => { unlockAudio(); resume(); };
+$('#resume').onclick = resume;
 $('#quit').onclick = () => { $('#over').classList.remove('on'); finish(); };
 document.addEventListener('visibilitychange', () => { if (document.hidden && running) pause('Resting', 'Take as long as you need.'); });
 refresh(); renderBoard();
