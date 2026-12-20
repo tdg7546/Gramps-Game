@@ -1,0 +1,338 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Big Moves</title>
+<link href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#eaf1ef;--ink:#12303a;--accent:#0f6f78;--gold:#f2a33a;--red:#d03a32;--card:#fff;
+ font-family:"Atkinson Hyperlegible",system-ui,sans-serif;font-size:20px}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--ink)}
+body{padding:env(safe-area-inset-top) 16px env(safe-area-inset-bottom);display:flex;flex-direction:column}
+h1{font-size:2.2rem;margin:.6em 0 .2em}
+h2{margin:.2em 0}
+p{line-height:1.45;margin:.4em 0;max-width:34em}
+.screen{display:none;flex:1;flex-direction:column;gap:12px;padding-bottom:16px}
+.screen.on{display:flex}
+button{font:inherit;font-weight:700;min-height:64px;padding:12px 20px;border-radius:14px;border:3px solid var(--ink);background:var(--card);color:var(--ink);cursor:pointer}
+button.main{background:var(--accent);border-color:var(--accent);color:#fff;font-size:1.25rem}
+button[aria-pressed=true]{background:var(--ink);color:#fff}
+button:focus-visible{outline:4px solid var(--gold);outline-offset:2px}
+.row{display:flex;gap:8px}.row button{flex:1;min-height:56px;padding:8px}
+.note{background:var(--card);border-radius:14px;padding:12px 16px;border-left:8px solid var(--gold)}
+#err{color:var(--red);font-weight:700}
+#hud{display:flex;justify-content:space-between;align-items:center;gap:12px;padding-top:8px}
+#count{font-weight:700;font-size:1.2rem}
+#msg{font-size:1.4rem;font-weight:700;min-height:2.6em;line-height:1.25}
+#wrap{position:relative;flex:1;min-height:0;display:flex;justify-content:center;align-items:flex-start}
+canvas{width:auto;height:auto;max-width:100%;max-height:calc(100dvh - 230px);border-radius:16px;background:#000}
+#over{position:absolute;inset:0;background:rgba(234,241,239,.96);border-radius:16px;display:none;flex-direction:column;justify-content:center;gap:12px;padding:20px}
+#over.on{display:flex}
+</style>
+</head>
+<body>
+
+<section id="home" class="screen on">
+  <h1>Big Moves</h1>
+  <p>Reach for glowing circles in time with a beat. Big, steady movement is the goal. There are no scores to beat and no time pressure. Your camera video stays on your phone.</p>
+  <p id="stats"></p>
+  <p><b>Game</b></p>
+  <div class="row">
+    <button data-g="game" data-v="reach" aria-pressed="true">Reach</button>
+    <button data-g="game" data-v="memory" aria-pressed="false">Memory</button>
+  </div>
+  <p>Reach: circles appear on a beat. Memory: watch a pattern of coloured shapes, then reach for them in the same order, like Simon. Earn stars and medals.</p>
+  <p><b>Where are you?</b></p>
+  <div class="row">
+    <button data-g="level" data-v="seated" aria-pressed="true">Sitting in a chair</button>
+    <button data-g="level" data-v="standing" aria-pressed="false">Standing at a counter</button>
+  </div>
+  <p><b>Session length</b></p>
+  <div class="row">
+    <button data-g="mins" data-v="3" aria-pressed="false">3 min</button>
+    <button data-g="mins" data-v="5" aria-pressed="true">5 min</button>
+    <button data-g="mins" data-v="10" aria-pressed="false">10 min</button>
+  </div>
+  <p><b>Beat (reach game)</b></p>
+  <div class="row">
+    <button data-g="beat" data-v="50" aria-pressed="true">Slow</button>
+    <button data-g="beat" data-v="70" aria-pressed="false">Medium</button>
+    <button data-g="beat" data-v="0" aria-pressed="false">Off</button>
+  </div>
+  <p><b>Reach distance: <span id="scl"></span></b> (grows a little after each full session)</p>
+  <div class="row"><button id="shorter">Shorter</button><button id="longer">Longer</button></div>
+  <button class="main" id="start">Start</button>
+  <div class="note"><b>Before you start.</b> You are on your own, so keep it supported.
+    <br>Sitting: a sturdy chair with arms, against a wall, feet flat on the floor.
+    <br>Standing: stand right at a solid counter and hold it with one hand. Reach with the other.
+    <br>Keep your phone within reach so you can call someone. Skip a session if you feel dizzy, very tired, or unsteady, and stop if anything hurts.
+    <br>Prop the phone at chest height, about 1.5 metres away, so your head, shoulders and hands show.</div>
+  <p id="err" role="alert"></p>
+</section>
+
+<section id="stage" class="screen">
+  <div id="hud"><span id="count"></span><button id="rest">Rest</button></div>
+  <div id="msg" aria-live="polite"></div>
+  <div id="wrap">
+    <canvas id="cv" width="480" height="640"></canvas>
+    <div id="over">
+      <h2 id="otitle">Resting</h2>
+      <p id="otext"></p>
+      <button class="main" id="resume">Keep going</button>
+      <button id="quit">Finish</button>
+    </div>
+  </div>
+  <video id="cam" playsinline muted style="display:none"></video>
+</section>
+
+<section id="done" class="screen">
+  <h1>Well done</h1>
+  <p id="sum"></p>
+  <button class="main" id="again">Go again</button>
+  <button id="home2">Back to start</button>
+</section>
+
+<script type="module">
+import {PoseLandmarker, FilesetResolver} from "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/vision_bundle.mjs";
+
+const $ = s => document.querySelector(s);
+const video = $('#cam'), cv = $('#cv'), ctx = cv.getContext('2d');
+const store = {
+  get(k, d) { try { const v = JSON.parse(localStorage.getItem(k)); return v ?? d; } catch { return d; } },
+  set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} }
+};
+const cfg = {game: 'reach', level: 'seated', mins: '5', beat: '50'};
+let scale = store.get('bm_scale', 1.1);
+let landmarker, stream, running = false, lastT = -1, W = 480, H = 640, g = {}, ac = null, timer = null;
+
+const msg = t => { if ($('#msg').textContent !== t) $('#msg').textContent = t; };
+const show = id => document.querySelectorAll('.screen').forEach(s => s.classList.toggle('on', s.id === id));
+const today = () => new Date().toLocaleDateString('en-CA');
+const buzz = () => navigator.vibrate && navigator.vibrate(50);
+const fmt = ms => { const s = Math.max(0, Math.ceil(ms / 1000)); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); };
+
+function refresh() {
+  $('#scl').textContent = scale.toFixed(1);
+  const days = store.get('bm_days', {}); let week = 0;
+  for (let i = 0; i < 7; i++) { const d = new Date(); d.setDate(d.getDate() - i); week += days[d.toLocaleDateString('en-CA')] || 0; }
+  $('#stats').textContent = `Reaches today: ${days[today()] || 0}. Last 7 days: ${week}.`;
+}
+document.querySelectorAll('[data-g]').forEach(b => b.onclick = () => {
+  cfg[b.dataset.g] = b.dataset.v;
+  document.querySelectorAll(`[data-g=${b.dataset.g}]`).forEach(x => x.setAttribute('aria-pressed', x === b));
+});
+const nudge = d => { scale = Math.min(2, Math.max(.8, +(scale + d).toFixed(2))); store.set('bm_scale', scale); refresh(); };
+$('#shorter').onclick = () => nudge(-.1);
+$('#longer').onclick = () => nudge(.1);
+
+async function loadModel() {
+  if (landmarker) return;
+  let step = 'tracker runtime files (from cdn.jsdelivr.net)', fs;
+  try { fs = await FilesetResolver.forVisionTasks("https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm"); }
+  catch (e) { e.step = step; throw e; }
+  const make = delegate => PoseLandmarker.createFromOptions(fs, {
+    baseOptions: {modelAssetPath: "https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/1/pose_landmarker_lite.task", delegate},
+    runningMode: "VIDEO", numPoses: 1});
+  try {
+    try { landmarker = await make("GPU"); } catch { landmarker = await make("CPU"); }
+  } catch (e) { e.step = 'tracking model file (from storage.googleapis.com)'; throw e; }
+}
+
+/* beat: a click (or silence) every interval; a new circle may appear only on a beat */
+function click() {
+  if (!ac) return;
+  const o = ac.createOscillator(), v = ac.createGain();
+  o.frequency.value = 880; v.gain.setValueAtTime(.25, ac.currentTime);
+  v.gain.exponentialRampToValueAtTime(.001, ac.currentTime + .08);
+  o.connect(v).connect(ac.destination); o.start(); o.stop(ac.currentTime + .09);
+}
+function startBeat() {
+  stopBeat(); if (cfg.game === 'memory') return;
+  const iv = cfg.beat === '0' ? 1200 : 60000 / +cfg.beat;
+  timer = setInterval(() => { click(); g.canSpawn = true; }, iv);
+}
+function stopBeat() { clearInterval(timer); timer = null; }
+
+async function start() {
+  $('#err').textContent = '';
+  show('stage'); msg('Loading the camera and tracker. This can take a few seconds.'); $('#count').textContent = '';
+  const fail = t => { show('home'); $('#err').textContent = t; };
+  try { await loadModel(); }
+  catch (e) { return fail('Could not load the ' + (e.step || 'body tracker') + '. If the page is open inside another app or a preview, open its https link in Safari or Chrome instead. Otherwise check your connection, turn off any VPN or content blocker, and try again. (' + (e.message || e) + ')'); }
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia)
+    return fail('This page cannot use the camera here. Open its https link directly in Safari or Chrome, not from a saved file, a chat preview, or another app\'s built-in browser.');
+  try {
+    stream = await navigator.mediaDevices.getUserMedia({video: {facingMode: 'user', width: {ideal: 640}, height: {ideal: 480}}, audio: false});
+    video.srcObject = stream; await video.play();
+  } catch (e) {
+    const why = {NotAllowedError: 'Camera access is blocked. Allow the camera for this site in your browser or phone settings, then reload the page.',
+      NotFoundError: 'No camera was found on this device.',
+      NotReadableError: 'Another app is using the camera. Close it and try again.'}[e.name];
+    return fail(why || 'The camera could not start (' + e.name + ').');
+  }
+  if (cfg.beat !== '0' || cfg.game === 'memory') { const A = window.AudioContext || window.webkitAudioContext; ac = ac || new A(); ac.resume(); }
+  W = cv.width = video.videoWidth; H = cv.height = video.videoHeight;
+  g = {score: 0, tgt: null, last: -1, active: 0, prev: performance.now(), mlen: () => +cfg.mins * 60000, nextRest: 90000, canSpawn: false, lost: 0, rounds: 0, len: 2, phase: 'ready', seq: [], pads: null, maxLen: 0};
+  fx = [];
+  $('#over').classList.remove('on');
+  running = true; lastT = -1; startBeat(); requestAnimationFrame(loop);
+}
+
+function release() {
+  running = false; stopBeat();
+  if (stream) stream.getTracks().forEach(t => t.stop());
+  stream = null;
+}
+
+function pause(title, text) {
+  running = false; stopBeat();
+  $('#otitle').textContent = title; $('#otext').textContent = text; $('#over').classList.add('on');
+}
+function resume() {
+  $('#over').classList.remove('on'); g.prev = performance.now(); g.tgt = null; g.canSpawn = false; if (cfg.game === 'memory') g.phase = 'ready';
+  running = true; lastT = -1; startBeat(); requestAnimationFrame(loop);
+}
+
+function loop() {
+  if (!running) return;
+  requestAnimationFrame(loop);
+  if (video.readyState < 2 || video.currentTime === lastT) return;
+  lastT = video.currentTime;
+  const now = performance.now(); g.active += now - g.prev; g.prev = now;
+  const res = landmarker.detectForVideo(video, now);
+  ctx.save(); ctx.translate(W, 0); ctx.scale(-1, 1); ctx.drawImage(video, 0, 0, W, H); ctx.restore();
+  const lm = res.landmarks && res.landmarks[0];
+  const P = lm ? lm.map(p => ({x: 1 - p.x, y: p.y, v: p.visibility ?? 1})) : null;
+  $('#count').textContent = (cfg.game === 'memory' ? `${g.rounds} rounds` : `${g.score} reaches`) + ` · ${fmt(g.mlen() - g.active)} left`;
+  if (g.active >= g.mlen()) { finish(true); return; }
+  if (g.active >= g.nextRest) { g.nextRest += 90000; pause('Rest break', 'Sit down, sip some water and take a few slow breaths. Carry on when you feel ready.'); return; }
+  (cfg.game === 'memory' ? memTick : tick)(P); drawFx();
+}
+
+const SPOTS = {
+  seated: [[-1, 0], [1, 0], [-.8, -1], [.8, -1], [-.7, 1], [.7, 1]],
+  standing: [[-1, 0], [1, 0], [-.8, -1], [.8, -1], [0, -1]]
+};
+const PRAISE = ['Nice reach.', 'Good, nice and big.', 'Lovely, keep it flowing.', 'Well reached.'];
+
+function tick(P) {
+  const L = P && P[11], R = P && P[12];
+  if (P) { ctx.lineWidth = 6; ctx.strokeStyle = 'rgba(255,255,255,.85)'; ctx.beginPath(); ctx.moveTo(L.x * W, L.y * H); ctx.lineTo(R.x * W, R.y * H); ctx.stroke(); }
+  if (!P || L.v < .5 || R.v < .5) { msg('Move back until your head, shoulders and hands show.'); return; }
+  for (const i of [15, 16]) if (P[i].v > .4) {
+    ctx.beginPath(); ctx.arc(P[i].x * W, P[i].y * H, 14, 0, 7); ctx.fillStyle = '#fff'; ctx.fill();
+    ctx.strokeStyle = '#0f6f78'; ctx.lineWidth = 5; ctx.stroke();
+  }
+  const w = Math.hypot((L.x - R.x) * W, (L.y - R.y) * H) / W, cx = (L.x + R.x) / 2, cy = (L.y + R.y) / 2;
+  if (!g.tgt && g.canSpawn) {
+    const spots = SPOTS[cfg.level]; let i; do { i = Math.floor(Math.random() * spots.length); } while (i === g.last);
+    g.last = i; g.canSpawn = false; const [dx, dy] = spots[i];
+    const cl = v => Math.min(.92, Math.max(.08, v));
+    g.tgt = {x: cl(cx + dx * scale * w), y: cl(cy + (dy < 0 ? -1.1 : dy > 0 ? 1.2 : 0) * w), r: Math.max(.1, .6 * w)};
+  }
+  const t = g.tgt;
+  if (!t) { msg(g.score ? PRAISE[g.score % PRAISE.length] : 'Get ready. A circle will appear on the beat.'); return; }
+  msg('Reach for the circle with either hand.');
+  ctx.beginPath(); ctx.arc(t.x * W, t.y * H, t.r * W * (1 + .06 * Math.sin(performance.now() / 200)), 0, 7);
+  ctx.fillStyle = 'rgba(242,163,58,.75)'; ctx.fill(); ctx.lineWidth = 8; ctx.strokeStyle = '#fff'; ctx.stroke();
+  for (const i of [15, 16]) if (P[i].v > .4 && Math.hypot((P[i].x - t.x) * W, (P[i].y - t.y) * H) < t.r * W) {
+    g.score++; g.tgt = null; buzz(); break;
+  }
+}
+
+/* ---------- Memory game: watch the coloured shapes, then reach for them in order ---------- */
+const PADS = [[-.8, -1], [.8, -1], [-1, 0], [1, 0]];   // up-left, up-right, left, right
+const PCOL = ['#d03a32', '#2556c9', '#2e8b3e', '#e6b800'];
+const FREQ = [262, 330, 392, 523];
+let fx = [];
+function tone(f, d = .35) {
+  if (!ac) return;
+  const o = ac.createOscillator(), v = ac.createGain();
+  o.frequency.value = f; v.gain.setValueAtTime(.3, ac.currentTime);
+  v.gain.exponentialRampToValueAtTime(.001, ac.currentTime + d);
+  o.connect(v).connect(ac.destination); o.start(); o.stop(ac.currentTime + d + .02);
+}
+const fanfare = () => [523, 659, 784, 1047].forEach((f, i) => setTimeout(() => tone(f, .4), i * 140));
+function confetti() { for (let i = 0; i < 60; i++) fx.push({x: W / 2, y: H * .45, vx: (Math.random() - .5) * 14, vy: -Math.random() * 12 - 3, c: PCOL[i % 4], l: 70}); }
+function drawFx() {
+  fx = fx.filter(p => p.l > 0);
+  for (const p of fx) { p.x += p.vx; p.y += p.vy; p.vy += .5; p.l--; ctx.fillStyle = p.c; ctx.fillRect(p.x, p.y, 10, 10); }
+}
+function shape(k, x, y, r, c, lit) {
+  ctx.beginPath();
+  if (k === 0) ctx.arc(x, y, r, 0, 7);
+  else if (k === 1) ctx.rect(x - r * .85, y - r * .85, r * 1.7, r * 1.7);
+  else if (k === 2) { ctx.moveTo(x, y - r); ctx.lineTo(x + r * .95, y + r * .8); ctx.lineTo(x - r * .95, y + r * .8); ctx.closePath(); }
+  else { for (let i = 0; i < 10; i++) { const a = -Math.PI / 2 + i * Math.PI / 5, q = i % 2 ? r * .45 : r; ctx[i ? 'lineTo' : 'moveTo'](x + q * Math.cos(a), y + q * Math.sin(a)); } ctx.closePath(); }
+  ctx.fillStyle = lit ? c : c + '66'; ctx.fill(); ctx.lineWidth = lit ? 10 : 6; ctx.strokeStyle = '#fff'; ctx.stroke();
+}
+function setPads(L, R) {
+  const w = Math.hypot((L.x - R.x) * W, (L.y - R.y) * H) / W, cx = (L.x + R.x) / 2, cy = (L.y + R.y) / 2;
+  const cl = v => Math.min(.9, Math.max(.1, v));
+  g.pads = PADS.map(([dx, dy]) => ({x: cl(cx + dx * scale * w), y: cl(cy + (dy < 0 ? -1.1 : 0) * w), r: Math.max(.09, .5 * w)}));
+}
+function memTick(P) {
+  const now = performance.now(), L = P && P[11], R = P && P[12], ok = P && L.v >= .5 && R.v >= .5;
+  if (ok) {
+    ctx.lineWidth = 6; ctx.strokeStyle = 'rgba(255,255,255,.85)'; ctx.beginPath(); ctx.moveTo(L.x * W, L.y * H); ctx.lineTo(R.x * W, R.y * H); ctx.stroke();
+    for (const i of [15, 16]) if (P[i].v > .4) { ctx.beginPath(); ctx.arc(P[i].x * W, P[i].y * H, 14, 0, 7); ctx.fillStyle = '#fff'; ctx.fill(); ctx.strokeStyle = '#0f6f78'; ctx.lineWidth = 5; ctx.stroke(); }
+  }
+  if (!g.pads && !ok) { msg('Move back until your head, shoulders and hands show.'); return; }
+  if (g.phase === 'ready') {
+    if (ok) setPads(L, R);
+    while (g.seq.length < g.len) g.seq.push(Math.floor(Math.random() * 4));
+    g.phase = 'show'; g.si = 0; g.stepAt = now + 1000; g.lit = -1; msg('Watch the shapes.');
+  }
+  const all = g.phase === 'celebrate';
+  g.pads.forEach((p, i) => shape(i, p.x * W, p.y * H, p.r * W, PCOL[i], all || (g.lit === i && now < g.litUntil)));
+  if (g.phase === 'show' && now >= g.stepAt) {
+    if (g.si < g.seq.length) { const k = g.seq[g.si++]; g.lit = k; g.litUntil = now + 650; tone(FREQ[k]); g.stepAt = now + 1000; }
+    else { g.phase = 'input'; g.idx = 0; g.armed = false; g.hold = null; msg('Your turn. Reach for them in the same order.'); }
+  } else if (g.phase === 'input') {
+    if (!ok) { msg('Move back until your hands show.'); return; }
+    let hit = -1;
+    g.pads.forEach((p, i) => { for (const j of [15, 16]) if (P[j].v > .4 && Math.hypot((P[j].x - p.x) * W, (P[j].y - p.y) * H) < p.r * W) hit = i; });
+    if (hit < 0) { g.armed = true; g.hold = null; }
+    else if (g.armed) {
+      if (!g.hold || g.hold.i !== hit) g.hold = {i: hit, t: now};
+      else if (now - g.hold.t > 250) {
+        g.armed = false; g.hold = null; g.lit = hit; g.litUntil = now + 400; tone(FREQ[hit]); g.score++; buzz();
+        if (hit === g.seq[g.idx]) {
+          g.idx++; msg(`${g.idx} of ${g.seq.length}. Keep going.`);
+          if (g.idx === g.seq.length) reward(now);
+        } else { msg('Not that one. No problem, watch again.'); g.phase = 'show'; g.si = 0; g.stepAt = now + 1800; }
+      }
+    }
+  } else if (g.phase === 'celebrate' && now > g.until) { g.len = Math.min(8, g.len + 1); g.phase = 'ready'; }
+}
+function reward(now) {
+  g.rounds++; g.phase = 'celebrate'; g.until = now + 2800; g.maxLen = Math.max(g.maxLen, g.len);
+  const best = store.get('bm_best', 0), isBest = g.len > best; if (isBest) store.set('bm_best', g.len);
+  confetti(); fanfare();
+  const medal = {3: ' Bronze medal!', 6: ' Silver medal!', 10: ' Gold medal!'}[g.rounds] || '';
+  msg(`Round ${g.rounds} done! ${'★'.repeat(Math.min(g.rounds, 8))}${medal}${isBest ? ` New best: ${g.len} shapes!` : ''}`);
+}
+
+function finish(complete) {
+  release();
+  const days = store.get('bm_days', {}); days[today()] = (days[today()] || 0) + g.score; store.set('bm_days', days);
+  let text = cfg.game === 'memory'
+    ? `${g.rounds} rounds completed, longest pattern ${g.maxLen} shapes, ${g.score} reaches. Today's total: ${days[today()]}. Your best ever: ${store.get('bm_best', 0)} shapes.`
+    : `${g.score} reaches this session. Today's total: ${days[today()]}.`;
+  if (complete) { scale = Math.min(2, +(scale + .05).toFixed(2)); store.set('bm_scale', scale); text += ' Next time the circles will be a little farther out.'; }
+  $('#sum').textContent = text; refresh(); show('done');
+}
+
+$('#start').onclick = start;
+$('#again').onclick = start;
+$('#home2').onclick = () => show('home');
+$('#rest').onclick = () => pause('Resting', 'Take as long as you need.');
+$('#resume').onclick = resume;
+$('#quit').onclick = () => { $('#over').classList.remove('on'); finish(false); };
+document.addEventListener('visibilitychange', () => { if (document.hidden && running) pause('Resting', 'Take as long as you need.'); });
+refresh();
+</script>
+</body>
+</html>
