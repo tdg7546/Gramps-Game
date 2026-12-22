@@ -18,6 +18,7 @@ Orange circles appear one at a time. Reach for each one with either hand before 
 ### Memory
 Five coloured shapes are spread around you. A large "WATCH THE SHAPES" message appears first, then the shapes light up in a pattern. Reach for them in the same order.
 
+- **Two ways to see the pattern.** *Light up* flashes the shapes one at a time. *Show in order* puts the whole pattern on the screen in a numbered row and keeps it there for as long as you like. When you are ready, hold one hand above your head for a second, or tap **I'm ready**. Choose on the start screen.
 - The first pattern has 4 shapes, and every completed pattern adds one. There is no limit. The same shape never appears twice in a row.
 - If you touch the wrong shape, the game stops and asks what to do. If it was an accident while reaching for another shape, you enter the same pattern again from the first shape, without it being shown again. Otherwise you restart with a new pattern of 4. Points you have earned are kept, and you don't earn them twice for the same shape.
 - 1 point for each correct shape.
