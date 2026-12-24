@@ -28,6 +28,7 @@ input{font:inherit;min-height:56px;padding:8px 14px;border:3px solid var(--ink);
 #hud{display:flex;justify-content:space-between;align-items:center;gap:12px;padding-top:8px}
 #count{font-weight:700;font-size:1.15rem}
 #rest{background:var(--gold);border-color:var(--ink);font-size:1.35rem;min-width:150px;min-height:72px}
+#ver{font-size:.8rem;color:#4b6a72;text-align:center;margin:12px 0 0}
 #msg{font-size:1.4rem;font-weight:700;min-height:2.6em;line-height:1.25}
 #wrap{position:relative;flex:1;min-height:0;display:flex;justify-content:center;align-items:flex-start}
 canvas{width:auto;height:auto;max-width:100%;max-height:calc(100dvh - 230px);border-radius:16px;background:#000}
@@ -49,7 +50,7 @@ canvas{width:auto;height:auto;max-width:100%;max-height:calc(100dvh - 230px);bor
     <button data-g="game" data-v="reach" aria-pressed="true">Reach</button>
     <button data-g="game" data-v="memory" aria-pressed="false">Memory</button>
   </div>
-  <p>Reach: circles appear one at a time and fade away if they are not reached in time, so there is no need to rush. Each level has several reaches, and the levels never end. Memory: watch a pattern of coloured shapes, then reach for them in the same order.</p>
+  <p>Reach: circles appear one at a time and fade away if they are not reached in time. You start with 3 hearts and lose one each time a circle is missed. Each level has several reaches, and the levels never end. Memory: watch a pattern of coloured shapes, then reach for them in the same order.</p>
   <p><b>Memory game: how the pattern is shown</b></p>
   <div class="row">
     <button data-g="show" data-v="light" aria-pressed="true">Light up</button>
@@ -72,6 +73,7 @@ canvas{width:auto;height:auto;max-width:100%;max-height:calc(100dvh - 230px);bor
   <h2>All-time top 5</h2>
   <div id="board"></div>
   <p id="boardnote"></p>
+  <p id="ver">Version 2026.12.24-3</p>
 </section>
 
 <section id="stage" class="screen">
@@ -101,10 +103,9 @@ canvas{width:auto;height:auto;max-width:100%;max-height:calc(100dvh - 230px);bor
 <script type="module">
 import {PoseLandmarker, FilesetResolver} from "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/vision_bundle.mjs";
 
-/* To share the leaderboard between phones, paste your Firebase Realtime Database URL here,
-   for example 'https://your-project-default-rtdb.firebaseio.com' (no trailing slash).
-   Left empty, scores are kept on this device only. */
-const DB_URL = '';
+/* Shared leaderboard (Firebase Realtime Database). Leave the address empty to keep scores on each phone only. */
+const DB_URL = 'https://gramps-game-leaderboard-default-rtdb.firebaseio.com'.trim().replace(/\/+$/, '');
+let dbProblem = '';
 
 const $ = s => document.querySelector(s);
 const video = $('#cam'), cv = $('#cv'), ctx = cv.getContext('2d');
@@ -144,11 +145,17 @@ async function pushRemote(game, name, entry) {
 }
 async function loadBoard(game) {
   let data = null;
-  if (DB_URL) { try { data = await (await fetch(`${DB_URL}/scores/${game}.json`)).json(); } catch {} }
+  if (DB_URL) {
+    try {
+      const j = await (await fetch(`${DB_URL}/scores/${game}.json`)).json();
+      if (j && j.error) dbProblem = String(j.error); else data = j || {};
+    } catch { dbProblem = 'could not connect, so check the address'; }
+  }
   if (!data) { data = {}; const hs = store.get('bm_highs', {}); for (const n in hs) if (hs[n][game]) data[n] = hs[n][game]; }
   return Object.entries(data).filter(([, e]) => e && Number(e.points) > 0).sort((a, b) => b[1].points - a[1].points).slice(0, 5);
 }
 async function renderBoard() {
+  dbProblem = '';
   const frag = document.createDocumentFragment();
   for (const [game, label, unit] of [['reach', 'Reach', 'level'], ['memory', 'Memory', 'pattern']]) {
     const rows = await loadBoard(game), head = document.createElement('p'), b = document.createElement('b');
@@ -159,7 +166,9 @@ async function renderBoard() {
     frag.append(ol);
   }
   $('#board').replaceChildren(frag);
-  $('#boardnote').textContent = DB_URL ? 'Shared leaderboard. It shows each player\'s best score for each game.' : 'Scores are stored on this device only.';
+  $('#boardnote').textContent = !DB_URL ? 'Scores are stored on this device only.'
+    : dbProblem ? `The shared leaderboard could not be reached (${dbProblem}). Showing scores from this device.`
+    : 'Shared leaderboard. It shows each player\'s best score for each game.';
 }
 
 document.querySelectorAll('[data-g]').forEach(b => b.onclick = () => {
@@ -208,7 +217,7 @@ async function start() {
   }
   W = cv.width = video.videoWidth; H = cv.height = video.videoHeight;
   g = {score: 0, level: 1, lvlCount: 0, tgts: [], last: -1, active: 0, prev: performance.now(), nextAt: 0,
-       pendingNext: false, paid: 0, len: 4, rounds: 0, maxLen: 0, phase: 'ready', seq: [], pads: null, spawnAt: 0, expireAt: 0, note: ''};
+       pendingNext: false, paid: 0, len: 4, rounds: 0, maxLen: 0, phase: 'ready', seq: [], pads: null, spawnAt: 0, expireAt: 0, note: '', hearts: 3, over: false, endAt: 0};
   $('#over').classList.remove('on');
   running = true; lastT = -1; requestAnimationFrame(loop);
 }
@@ -265,14 +274,27 @@ const SPOTS = {
   seated: [[-1, 0], [1, 0], [-.8, -1], [.8, -1], [-.7, 1], [.7, 1]],
   standing: [[-1, 0], [1, 0], [-.8, -1], [.8, -1], [0, -1]]
 };
+function drawHearts() {
+  ctx.font = `bold ${Math.round(W * .09)}px system-ui, sans-serif`; ctx.textAlign = 'left'; ctx.lineWidth = 4; ctx.strokeStyle = '#fff';
+  for (let i = 0; i < 3; i++) {
+    const x = W * .03 + i * W * .1, y = H * .06;
+    ctx.fillStyle = i < g.hearts ? '#d03a32' : 'rgba(255,255,255,.35)'; ctx.strokeText('♥', x, y); ctx.fillText('♥', x, y);
+  }
+}
 function tick(P) {
+  drawHearts();
+  if (g.endAt && performance.now() > g.endAt) { finish(); return; }
   if (!bodyOk(P)) { msg('Move back until your head, shoulders and hands show.'); return; }
   const now = performance.now();
   drawPose(P);
   if (g.lb && now < g.lb.until) banner(g.lb.text, g.lb.sub);
   const L = P[11], R = P[12];
   const w = Math.hypot((L.x - R.x) * W, (L.y - R.y) * H) / W, cx = (L.x + R.x) / 2, cy = (L.y + R.y) / 2;
-  if (g.tgts.length && now > g.expireAt) { g.tgts = []; g.note = 'The circle faded away.'; g.nextAt = now + 1000; }   // not reached in time: no penalty
+  if (g.tgts.length && now > g.expireAt) {                  // not reached in time: lose a heart
+    g.tgts = []; g.hearts--; g.nextAt = now + 1000;
+    if (g.hearts <= 0) { g.over = true; g.endAt = now + 2500; g.nextAt = Infinity; g.lb = {until: g.endAt, text: 'OUT OF HEARTS', sub: `Points: ${g.score}`}; }
+    else g.note = `The circle faded away. ${g.hearts} heart${g.hearts > 1 ? 's' : ''} left.`;
+  }
   if (!g.tgts.length && now >= g.nextAt) {
     const spots = SPOTS[cfg.level], n = nCirc(g.level);
     const idx = spots.map((_, i) => i).sort(() => Math.random() - .5);
@@ -282,7 +304,7 @@ function tick(P) {
     g.tgts = idx.slice(0, n).map(i => { const [dx, dy] = spots[i];
       return {x: cl(cx + dx * d * w), y: cl(cy + (dy < 0 ? -1.1 : dy > 0 ? 1.2 : 0) * w), r: Math.max(.05, rf * w)}; });
   }
-  if (!g.tgts.length) { msg(g.lb && now < g.lb.until ? `Level ${g.level} is starting.` : `${g.note} The next circle is about to appear.`.trim()); return; }
+  if (!g.tgts.length) { msg(g.over ? 'You are out of hearts.' : g.lb && now < g.lb.until ? `Level ${g.level} is starting.` : `${g.note} The next circle is about to appear.`.trim()); return; }
   msg(g.tgts.length > 1 ? `Reach for all ${g.tgts.length} circles, in any order.` : 'Reach for the circle with either hand.');
   const f = Math.min(1, (now - g.spawnAt) / (g.expireAt - g.spawnAt));          // 0 when it appears, 1 when it fades away
   const fade = f > .75 ? 1 - (f - .75) / .25 * .6 : 1;
@@ -412,7 +434,7 @@ async function finish() {
   const hs = store.get('bm_highs', {}); hs[name] = hs[name] || {};
   const best = !hs[name][key] || entry.points > hs[name][key].points;
   if (best) hs[name][key] = entry; store.set('bm_highs', hs);
-  $('#sum').textContent = `Points this session: ${g.score}. ` + (mem ? `Longest pattern completed: ${g.maxLen}. ` : `Level reached: ${g.level}. `) +
+  $('#sum').textContent = (g.over ? 'You ran out of hearts. ' : '') + `Points this session: ${g.score}. ` + (mem ? `Longest pattern completed: ${g.maxLen}. ` : `Level reached: ${g.level}. `) +
     `Your high score for this game: ${hs[name][key].points} points. Points today: ${days[today()]}.`;
   refresh(); show('done');
   if (best && g.score > 0) await pushRemote(key, name, entry);
